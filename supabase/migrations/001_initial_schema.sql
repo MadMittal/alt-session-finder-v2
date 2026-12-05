@@ -202,6 +202,21 @@ CREATE POLICY "Admin delete course_master_mappings"
   ON course_master_mappings FOR DELETE
   USING (EXISTS (SELECT 1 FROM admin_users WHERE user_id = auth.uid()));
 
+-- Table Grants for PostgREST roles (RLS enforces row-level access)
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+
+GRANT SELECT ON public.terms, public.app_settings, public.courses, public.masters, public.course_master_mappings
+  TO anon, authenticated;
+
+GRANT INSERT, UPDATE, DELETE ON public.terms, public.app_settings, public.courses, public.masters, public.course_master_mappings
+  TO authenticated;
+
+GRANT SELECT ON public.admin_users
+  TO authenticated;
+
+GRANT ALL ON public.terms, public.app_settings, public.courses, public.masters, public.course_master_mappings, public.admin_users
+  TO service_role;
+
 -- ============================================================
 -- Seed Data
 -- ============================================================
