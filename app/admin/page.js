@@ -17,6 +17,11 @@ export default async function AdminPage() {
         <main className="main-content">
           <div className="container" style={{ maxWidth: 560 }}>
             <div className="admin-card" style={{ marginTop: 32 }}>
+              <img
+                src="/masters-union-logo.png"
+                alt="Masters' Union University"
+                className="brand-logo-login"
+              />
               <h1 className="page-title" style={{ fontSize: 22 }}>
                 Supabase Not Configured
               </h1>
@@ -65,6 +70,11 @@ export default async function AdminPage() {
         <main className="main-content">
           <div className="container" style={{ maxWidth: 540 }}>
             <div className="admin-card" style={{ marginTop: 32 }}>
+              <img
+                src="/masters-union-logo.png"
+                alt="Masters' Union University"
+                className="brand-logo-login"
+              />
               <h1 className="page-title" style={{ fontSize: 22 }}>
                 Access Denied
               </h1>

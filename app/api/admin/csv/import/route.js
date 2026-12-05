@@ -23,7 +23,20 @@ export async function POST(request) {
   const csvText = String(body.csvText || '');
   const dryRun = Boolean(body.dryRun);
 
+  if (csvText.length > 2 * 1024 * 1024) {
+    return NextResponse.json(
+      { ok: false, error: 'CSV payload exceeds the 2 MB limit.' },
+      { status: 413 }
+    );
+  }
+
   const parsed = parseAndValidateCsv(csvText, type);
+  if (parsed.validRows.length > 5000) {
+    return NextResponse.json(
+      { ok: false, error: 'CSV exceeds the maximum limit of 5000 rows per import.' },
+      { status: 400 }
+    );
+  }
   if (dryRun) {
     return NextResponse.json({
       ok: parsed.ok,
@@ -147,19 +160,19 @@ export async function POST(request) {
       updated++;
     }
 
-    const mappingUpserts = parsed.validRows
-      .map((item) => {
-        const c = courseByLower.get(item.courseName.toLowerCase());
-        const m = masterByLower.get(item.professorName.toLowerCase());
-        if (!c || !m) return null;
-        return {
-          term_id: termId,
-          course_id: c.id,
-          master_id: m.id,
-          updated_at: new Date().toISOString(),
-        };
-      })
-      .filter(Boolean);
+    const mappingByMaster = new Map();
+    for (const item of parsed.validRows) {
+      const c = courseByLower.get(item.courseName.toLowerCase());
+      const m = masterByLower.get(item.professorName.toLowerCase());
+      if (!c || !m) continue;
+      mappingByMaster.set(m.id, {
+        term_id: termId,
+        course_id: c.id,
+        master_id: m.id,
+        updated_at: new Date().toISOString(),
+      });
+    }
+    const mappingUpserts = Array.from(mappingByMaster.values());
 
     if (mappingUpserts.length > 0) {
       const { error: mapErr } = await auth.supabase

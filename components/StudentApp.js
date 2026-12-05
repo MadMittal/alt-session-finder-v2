@@ -216,9 +216,12 @@ export default function StudentApp({ initialData, initialError = null }) {
       <header className="top-nav">
         <div className="top-nav-inner">
           <div className="top-nav-brand">
-            <span className="top-nav-logo" aria-hidden="true">
-              AS
-            </span>
+            <img
+              src="/masters-union-logo.png"
+              alt="Masters' Union University"
+              className="brand-logo-img"
+            />
+            <span className="brand-divider" aria-hidden="true" />
             <span className="top-nav-title">Alt Session Finder</span>
             {term?.name && (
               <span className="badge badge-neutral" title="Active academic term">
@@ -227,7 +230,7 @@ export default function StudentApp({ initialData, initialError = null }) {
             )}
           </div>
 
-          <div className="top-nav-actions">
+          <nav className="top-nav-actions" aria-label="Primary">
             <button
               type="button"
               className="btn btn-secondary btn-sm"
@@ -239,7 +242,7 @@ export default function StudentApp({ initialData, initialError = null }) {
             <Link href="/admin" className="top-nav-link">
               Admin
             </Link>
-          </div>
+          </nav>
         </div>
       </header>
 

@@ -49,9 +49,12 @@ export default function AdminDashboard({
       <header className="top-nav">
         <div className="top-nav-inner">
           <div className="top-nav-brand">
-            <span className="top-nav-logo" aria-hidden="true">
-              AS
-            </span>
+            <img
+              src="/masters-union-logo.png"
+              alt="Masters' Union University"
+              className="brand-logo-img"
+            />
+            <span className="brand-divider" aria-hidden="true" />
             <span className="top-nav-title">Alt Session Finder</span>
             <span className="badge badge-active">Admin Console</span>
           </div>

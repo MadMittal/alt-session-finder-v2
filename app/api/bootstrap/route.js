@@ -45,7 +45,7 @@ export async function GET(request) {
           error: null,
         },
         supabaseConfigured,
-        dbError,
+        dbError: dbError ? 'Database configuration fallback active.' : null,
       },
       { headers: apiCacheHeaders(forceRefresh) }
     );

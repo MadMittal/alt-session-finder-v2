@@ -53,9 +53,6 @@ export default function SessionCard({
       <h3 className="session-course">{session.course}</h3>
 
       <div className="session-meta">
-        {session.no ? (
-          <span className="session-meta-item">Session #{session.no}</span>
-        ) : null}
         <span className="session-meta-item">Room: {session.room || 'TBD'}</span>
         <span className="session-meta-item">Sec {session.section}</span>
       </div>

@@ -4,6 +4,8 @@ import { fetchGvizTable, parseZoomTable } from '../../../../../lib/zoom-sheets.j
 
 export const dynamic = 'force-dynamic';
 
+const SHEET_ID_RE = /^[a-zA-Z0-9_-]{10,128}$/;
+
 export async function POST(request) {
   const auth = await requireAdmin(request);
   if (!auth.ok) {
@@ -24,6 +26,12 @@ export async function POST(request) {
   if (!sheetId || !tabName) {
     return NextResponse.json(
       { ok: false, error: 'Both "sheetId" and "tabName" are required.' },
+      { status: 400 }
+    );
+  }
+  if (!SHEET_ID_RE.test(sheetId)) {
+    return NextResponse.json(
+      { ok: false, error: 'Invalid Google Sheet ID format.' },
       { status: 400 }
     );
   }

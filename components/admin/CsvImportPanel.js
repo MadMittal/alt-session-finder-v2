@@ -67,7 +67,8 @@ export default function CsvImportPanel({ term, onImportSuccess }) {
   }
 
   function handleDownloadSample() {
-    const content = getSampleCsv(importType);
+    const raw = getSampleCsv(importType);
+    const content = '\uFEFF' + raw.replace(/\r?\n/g, '\r\n');
     const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -289,11 +290,6 @@ export default function CsvImportPanel({ term, onImportSuccess }) {
                   ))}
                 </tbody>
               </table>
-              {parsed.validRows.length > 50 && (
-                <p className="page-subtitle" style={{ padding: '8px 12px', margin: 0 }}>
-                  Showing first 50 of {parsed.validRows.length} valid rows.
-                </p>
-              )}
             </div>
           )}
 

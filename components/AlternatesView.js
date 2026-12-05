@@ -67,11 +67,14 @@ export default function AlternatesView({
               {selectableSessions.length === 0 ? (
                 <option value="">No upcoming Course sessions for Section {section}</option>
               ) : (
-                selectableSessions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.date} ({s.dow}) · {s.timeFormatted} — {s.course} #{s.no}
-                  </option>
-                ))
+                selectableSessions.map((s) => {
+                  const timeLabel = s.time || s.timeFormatted || '';
+                  return (
+                    <option key={s.id} value={s.id}>
+                      {s.date} ({s.dow}){timeLabel ? ` · ${timeLabel}` : ''} — {s.course} #{s.no}
+                    </option>
+                  );
+                })
               )}
             </select>
           </div>

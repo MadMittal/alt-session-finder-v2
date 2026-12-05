@@ -61,7 +61,13 @@ export async function POST(request) {
 
   const email = String(body?.email || '').trim().toLowerCase();
   const password = body?.password ? String(body.password) : '';
-  const role = VALID_ROLES.has(body?.role) ? body.role : 'admin';
+  if (body?.role !== undefined && !VALID_ROLES.has(body.role)) {
+    return NextResponse.json(
+      { error: 'Invalid role. Allowed roles: admin, super_admin.' },
+      { status: 400 }
+    );
+  }
+  const role = body?.role ?? 'admin';
 
   if (!email || !email.includes('@')) {
     return NextResponse.json({ error: 'A valid email address is required.' }, { status: 400 });
@@ -73,20 +79,24 @@ export async function POST(request) {
     );
   }
 
-  const { data: listData, error: listErr } = await service.auth.admin.listUsers({
-    page: 1,
-    perPage: 1000,
-  });
-  if (listErr) {
-    return NextResponse.json(
-      { error: `Failed to look up Auth users: ${listErr.message}` },
-      { status: 500 }
-    );
+  let targetUser = null;
+  let page = 1;
+  while (true) {
+    const { data: listData, error: listErr } = await service.auth.admin.listUsers({
+      page,
+      perPage: 1000,
+    });
+    if (listErr) {
+      return NextResponse.json(
+        { error: `Failed to look up Auth users: ${listErr.message}` },
+        { status: 500 }
+      );
+    }
+    const users = listData?.users || [];
+    targetUser = users.find((u) => String(u.email || '').toLowerCase() === email) || null;
+    if (targetUser || users.length < 1000) break;
+    page++;
   }
-
-  let targetUser = (listData?.users || []).find(
-    (u) => String(u.email || '').toLowerCase() === email
-  );
   let createdAuthUser = false;
 
   if (!targetUser) {

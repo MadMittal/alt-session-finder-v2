@@ -128,6 +128,36 @@ export default function TermSheetsPanel({
     }
   }
 
+  async function handleDeleteTerm(term) {
+    if (!term?.id || term.is_active) return;
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(
+        `Delete term "${term.name}"? This will also remove its imported courses, masters, and mappings.`
+      )
+    ) {
+      return;
+    }
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/admin/terms?id=${encodeURIComponent(term.id)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'Failed to delete term.');
+      const remaining = terms.filter((t) => t.id !== term.id);
+      onTermsUpdated(remaining);
+      const nextSelected = remaining.find((t) => t.is_active)?.id || remaining[0]?.id || '';
+      onSelectTermId(nextSelected);
+      setFeedback({ type: 'success', message: `Deleted term "${term.name}".` });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err?.message || 'Failed to delete term.' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleVerify(kind) {
     const sheetId = kind === 'zoom' ? form.zoom_sheet_id : form.schedule_sheet_id;
     const tabName = kind === 'zoom' ? form.zoom_tab_name : form.schedule_tab_name;
@@ -292,6 +322,15 @@ export default function TermSheetsPanel({
                 </button>
               )}
             </div>
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              disabled={saving || activeTerm.is_active}
+              title={activeTerm.is_active ? 'Cannot delete the active term' : 'Delete this term'}
+              onClick={() => handleDeleteTerm(activeTerm)}
+            >
+              Delete
+            </button>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
