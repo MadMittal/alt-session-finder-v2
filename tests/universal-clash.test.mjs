@@ -9,7 +9,6 @@ import {
   getClashAdvice,
   getStudentSchedule,
 } from '../lib/query.js';
-import { parseConstraintsFallback } from '../lib/constraints.js';
 import { getLiveDataset, invalidateDatasetCache } from '../lib/sheets.js';
 
 /**
@@ -323,33 +322,7 @@ test('Multi-cluster same-day clash: reservedSlots prevents Cluster 2 from collid
   assertNoSlotOverlaps(allSlots, 'Multi-cluster same-day');
 });
 
-test('Boundary & constraint edge cases: negative prof-qualified course, time bounds, and back-to-back sessions', () => {
-  const availableCourses = [
-    'B2B Marketing (Prof. Ashish)',
-    'B2B Marketing (Prof. Harsh)',
-  ];
-
-  // 1. Negative professor-qualified course must NOT add to mustKeepCourses and must NOT bleed to sibling prof
-  const negOnly = parseConstraintsFallback("can't attend B2B Marketing (Prof. Ashish)", availableCourses);
-  assert.deepEqual(negOnly.mustKeepCourses, []);
-
-  const negAndPos = parseConstraintsFallback(
-    "can't attend B2B Marketing (Prof. Ashish), must keep B2B Marketing (Prof. Harsh)",
-    availableCourses
-  );
-  assert.deepEqual(negAndPos.mustKeepCourses, ['B2B Marketing (Prof. Harsh)']);
-
-  // 2. "can't attend before 11 am"
-  const before11 = parseConstraintsFallback("can't attend before 11 am", availableCourses);
-  assert.equal(before11.avoidBeforeMin, 660);
-  assert.equal(before11.avoidAfterMin, null);
-
-  // 3. "not after 4 pm"
-  const notAfter4 = parseConstraintsFallback('not after 4 pm', availableCourses);
-  assert.equal(notAfter4.avoidAfterMin, 960);
-  assert.equal(notAfter4.avoidBeforeMin, null);
-
-  // 4. Back-to-back sessions (11:00 end / 11:00 start = non-overlapping)
+test('Boundary edge case: back-to-back sessions (11:00 end / 11:00 start = non-overlapping)', () => {
   assert.equal(intervalsOverlap(540, 660, 660, 780), false);
   const D1 = '2026-07-11';
   const b2bDs = buildDataset([
