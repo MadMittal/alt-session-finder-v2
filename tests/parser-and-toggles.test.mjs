@@ -729,3 +729,40 @@ test('Bounded 2-Hop Chain Swap: same-day 2-hop chain outranks 42-day-later direc
   assert.equal(advice.evaluatedOptions[0].mode, 'chain_swap');
   assert.ok(advice.evaluatedOptions.some(o => o.mode === 'direct_swap' && o.maxDaysAway === 42));
 });
+
+test('Personal Constraints: parseConstraintsFallback and getClashAdvice prioritize mustKeepCourses & avoidBeforeMin', async () => {
+  const { parseConstraintsFallback } = await import('../lib/constraints.js');
+
+  const parsed = parseConstraintsFallback(
+    "I have an evaluation in Category Management and can't attend 9 am, prefer Sec H",
+    ['Unit Economics (Prof. Rohit)', 'Category Management (Prof. Ritesh)']
+  );
+  assert.deepEqual(parsed.mustKeepCourses, ['Category Management (Prof. Ritesh)']);
+  assert.equal(parsed.avoidBeforeMin, 541);
+  assert.deepEqual(parsed.preferredSections, ['H']);
+
+  // Build dataset where Category Management clashes with Unit Economics at 14:15,
+  // and AI in Business - 3 has both 09:00 AM (Sec F) and 16:30 PM (Sec H) alternates.
+  // Unit Economics has an alternate at 11:15 AM (blocked by AI in Business - 3).
+  const rawEvents = [
+    { date: '2026-12-05', dow: 'Sat', week: 2, section: 'G', startMin: 675, endMin: 795, course: 'AI in Business - 3', type: 'Course', status: 'Active', room: 'LT 1', rawText: 'Praxel' },
+    { date: '2026-12-05', dow: 'Sat', week: 2, section: 'F', startMin: 540, endMin: 660, course: 'AI in Business - 3', type: 'Course', status: 'Active', room: 'LT 2', rawText: 'Praxel' },
+    { date: '2026-12-05', dow: 'Sat', week: 2, section: 'H', startMin: 990, endMin: 1110, course: 'AI in Business - 3', type: 'Course', status: 'Active', room: 'LT 3', zoomLink: 'https://zoom.us/j/aih', rawText: 'Praxel' },
+
+    { date: '2026-12-05', dow: 'Sat', week: 2, section: 'G', startMin: 855, endMin: 975, course: 'Category Management (Prof. Ritesh)', type: 'Course', status: 'Active', room: 'LT 4', rawText: 'Ritesh' },
+    { date: '2026-12-05', dow: 'Sat', week: 2, section: 'G', startMin: 855, endMin: 975, course: 'Unit Economics (Prof. Rohit)', type: 'Course', status: 'Active', room: 'LT 5', rawText: 'Rohit' },
+    { date: '2026-12-05', dow: 'Sat', week: 2, section: 'A', startMin: 675, endMin: 795, course: 'Unit Economics (Prof. Rohit)', type: 'Course', status: 'Active', room: 'LT 6', zoomLink: 'https://zoom.us/j/uea', rawText: 'Rohit' },
+  ];
+
+  const dataset = buildDataset(rawEvents);
+  const advice = getClashAdvice(dataset, 'G', '2026-12-05', '2026-12-05', null, parsed);
+
+  assert.equal(advice.hasClash, true);
+  assert.equal(advice.recommendation.attendCourse, 'Category Management (Prof. Ritesh)');
+  assert.equal(advice.recommendation.mode, 'chain_swap');
+  // Should avoid 09:00 AM (Sec F) and pick 04:30 PM (Sec H) for AI in Business - 3!
+  const aiStep = advice.recommendation.chainSteps.find(st => st.session.course === 'AI in Business - 3');
+  assert.ok(aiStep);
+  assert.equal(aiStep.startMin, 990);
+  assert.deepEqual(aiStep.sections, ['H']);
+});

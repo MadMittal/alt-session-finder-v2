@@ -152,16 +152,24 @@ export default function ClashResolverModal({
   const [showOtherOptions, setShowOtherOptions] = useState(false);
   const [showAlternateSlots, setShowAlternateSlots] = useState(false);
   const [copiedPlan, setCopiedPlan] = useState(false);
+
+  const [showConstraintBar, setShowConstraintBar] = useState(false);
+  const [constraintPrompt, setConstraintPrompt] = useState('');
+  const [activeConstraints, setActiveConstraints] = useState(null);
+  const [constraintSource, setConstraintSource] = useState(null);
+  const [applyingConstraint, setApplyingConstraint] = useState(false);
+  const [constraintError, setConstraintError] = useState('');
+
   const modalBodyRef = useRef(null);
 
   const advice = useMemo(() => {
     if (!isOpen || !dataset || !date || !section) return null;
     try {
-      return getClashAdvice(dataset, section, date, todayISO, targetSessionId);
+      return getClashAdvice(dataset, section, date, todayISO, targetSessionId, activeConstraints);
     } catch {
       return null;
     }
-  }, [isOpen, dataset, section, date, todayISO, targetSessionId]);
+  }, [isOpen, dataset, section, date, todayISO, targetSessionId, activeConstraints]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -169,6 +177,11 @@ export default function ClashResolverModal({
     setShowOtherOptions(false);
     setShowAlternateSlots(false);
     setCopiedPlan(false);
+    setShowConstraintBar(false);
+    setConstraintPrompt('');
+    setActiveConstraints(null);
+    setConstraintSource(null);
+    setConstraintError('');
     if (modalBodyRef.current) {
       modalBodyRef.current.scrollTop = 0;
     }
@@ -178,6 +191,55 @@ export default function ClashResolverModal({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, date, targetSessionId, onClose]);
+
+  async function handleApplyConstraint(e) {
+    e.preventDefault();
+    const trimmed = constraintPrompt.trim();
+    if (!trimmed) return;
+
+    setApplyingConstraint(true);
+    setConstraintError('');
+    try {
+      const courseSet = new Set();
+      for (const cl of advice?.clusters || []) {
+        for (const ev of cl.evaluatedSessions || []) {
+          if (ev.session?.course) courseSet.add(ev.session.course);
+        }
+      }
+      for (const c of dataset?.courses || []) {
+        const name = typeof c === 'string' ? c : c?.name;
+        if (name) courseSet.add(name);
+      }
+
+      const res = await fetch('/api/clash-constraints', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: trimmed,
+          courses: Array.from(courseSet),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Could not apply constraint.');
+      }
+      setActiveConstraints(data.constraints);
+      setConstraintSource(data.source === 'gemini' ? 'Gemini AI' : 'Smart Match');
+      setSelectedIdxByCluster({});
+    } catch (err) {
+      setConstraintError(err?.message || 'Failed to parse constraint.');
+    } finally {
+      setApplyingConstraint(false);
+    }
+  }
+
+  function handleClearConstraint() {
+    setActiveConstraints(null);
+    setConstraintSource(null);
+    setConstraintPrompt('');
+    setConstraintError('');
+    setSelectedIdxByCluster({});
+  }
 
   if (!isOpen) return null;
 
@@ -331,6 +393,83 @@ export default function ClashResolverModal({
                         </div>
                       ))}
                     </div>
+                  </div>
+
+                  {/* Personal Constraint Helper */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {!showConstraintBar && !activeConstraints ? (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm disclosure-btn"
+                        onClick={() => setShowConstraintBar(true)}
+                      >
+                        <span>Have a personal constraint? (e.g. evaluation / timing)</span>
+                        <span>+ Add</span>
+                      </button>
+                    ) : (
+                      <div
+                        style={{
+                          padding: '12px 14px',
+                          borderRadius: 12,
+                          background: 'var(--bg-secondary)',
+                          border: '1px solid var(--border-hairline)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8,
+                        }}
+                      >
+                        <form
+                          onSubmit={handleApplyConstraint}
+                          style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}
+                        >
+                          <input
+                            type="text"
+                            maxLength={500}
+                            className="form-input"
+                            style={{ flex: '1 1 240px', minHeight: 34 }}
+                            placeholder="e.g. Evaluation in Category Management, or can't attend 9 AM"
+                            value={constraintPrompt}
+                            onChange={(e) => setConstraintPrompt(e.target.value)}
+                          />
+                          <button
+                            type="submit"
+                            className="btn btn-primary btn-sm"
+                            disabled={applyingConstraint || !constraintPrompt.trim()}
+                          >
+                            {applyingConstraint ? 'Applying…' : 'Apply'}
+                          </button>
+                          {(activeConstraints || showConstraintBar) && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => {
+                                handleClearConstraint();
+                                setShowConstraintBar(false);
+                              }}
+                            >
+                              {activeConstraints ? 'Clear' : 'Hide'}
+                            </button>
+                          )}
+                        </form>
+
+                        {constraintError && (
+                          <div className="alert-banner is-error" style={{ padding: '6px 10px', fontSize: 12 }}>
+                            <span>{constraintError}</span>
+                          </div>
+                        )}
+
+                        {activeConstraints && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <span className="badge badge-active">
+                              {constraintSource || 'Smart Match'}
+                            </span>
+                            <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                              {activeConstraints.summary || 'Custom constraint applied to plan ranking.'}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Progressive Disclosure 1: Other ranked options */}
