@@ -140,6 +140,14 @@ test('buildDataset respects toggles and dynamic courseMasterMap vs FACULTY_MAP f
   assert.equal(resolvedFallback.master, 'Prof. Pranav');
   assert.equal(resolvedFallback.masterKey, 'pranav');
 
+  // Dynamic courseMasterMap with custom title prefix ('Dr.')
+  const drResolved = resolveFacultyCourse('Garima', {
+    garima: { course: 'Macro Economics', displayName: 'Dr. Garima' },
+  });
+  assert.equal(drResolved.course, 'Macro Economics');
+  assert.equal(drResolved.master, 'Dr. Garima');
+  assert.equal(drResolved.masterKey, 'garima');
+
   const dsOn = buildDataset(rawEvents, {
     toggles: { show_quizzes: true, show_tests: true, show_edterm: false },
     courseMasterMap,

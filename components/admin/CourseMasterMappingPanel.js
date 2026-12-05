@@ -8,6 +8,7 @@ export default function CourseMasterMappingPanel({ term, refreshSignal }) {
   const [courses, setCourses] = useState([]);
   const [masters, setMasters] = useState([]);
   const [selectionMap, setSelectionMap] = useState({});
+  const [titleMap, setTitleMap] = useState({});
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -30,6 +31,11 @@ export default function CourseMasterMappingPanel({ term, refreshSignal }) {
 
       setCourses(data.courses || []);
       setMasters(data.masters || []);
+      const nextTitles = {};
+      for (const master of data.masters || []) {
+        nextTitles[master.id] = master.title !== undefined && master.title !== null ? master.title : 'Prof.';
+      }
+      setTitleMap(nextTitles);
       const nextMap = {};
       for (const m of data.mappings || []) {
         if (m.master_id) {
@@ -55,6 +61,12 @@ export default function CourseMasterMappingPanel({ term, refreshSignal }) {
     setFeedback('');
   }
 
+  function handleTitleChange(masterId, title) {
+    setTitleMap((prev) => ({ ...prev, [masterId]: title }));
+    setDirty(true);
+    setFeedback('');
+  }
+
   async function handleSave() {
     if (!term?.id) return;
     setSaving(true);
@@ -67,10 +79,14 @@ export default function CourseMasterMappingPanel({ term, refreshSignal }) {
           master_id: m.id,
           course_id: selectionMap[m.id],
         }));
+      const masterTitles = masters.map((m) => ({
+        master_id: m.id,
+        title: titleMap[m.id] !== undefined ? titleMap[m.id] : 'Prof.',
+      }));
       const res = await fetch('/api/admin/mappings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ termId: term.id, mappings }),
+        body: JSON.stringify({ termId: term.id, mappings, masterTitles }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || 'Failed to save mappings.');
@@ -145,6 +161,7 @@ export default function CourseMasterMappingPanel({ term, refreshSignal }) {
           <table className="data-table mapping-table">
             <thead>
               <tr>
+                <th style={{ width: 110 }}>Title</th>
                 <th>Master</th>
                 <th>Department</th>
                 <th>Email</th>
@@ -153,11 +170,24 @@ export default function CourseMasterMappingPanel({ term, refreshSignal }) {
             </thead>
             <tbody>
               {masters.map((master) => {
-                const displayName = /^(prof\.?|dr\.?)\s+/i.test(master.name)
-                  ? master.name
-                  : `Prof. ${master.name}`;
+                const title = titleMap[master.id] !== undefined ? titleMap[master.id] : 'Prof.';
+                const hasPrefix = /^(prof\.?|dr\.?)\s+/i.test(master.name);
+                const displayName = hasPrefix || !title ? master.name : `${title} ${master.name}`;
                 return (
                 <tr key={master.id}>
+                  <td>
+                    <select
+                      className="form-select"
+                      style={{ minWidth: 92, padding: '6px 10px' }}
+                      aria-label={`Title prefix for ${master.name}`}
+                      value={title}
+                      onChange={(e) => handleTitleChange(master.id, e.target.value)}
+                    >
+                      <option value="Prof.">Prof.</option>
+                      <option value="Dr.">Dr.</option>
+                      <option value="">None</option>
+                    </select>
+                  </td>
                   <td style={{ fontWeight: 600 }}>{displayName}</td>
                   <td>{master.department || '—'}</td>
                   <td>{master.email || '—'}</td>

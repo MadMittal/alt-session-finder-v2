@@ -106,6 +106,26 @@ export async function PUT(request) {
     savedCount = toUpsert.length;
   }
 
+  const ALLOWED_TITLES = new Set(['Prof.', 'Dr.', '']);
+  if (Array.isArray(body.masterTitles) && body.masterTitles.length > 0) {
+    const titleUpdates = body.masterTitles
+      .filter((t) => t?.master_id && ALLOWED_TITLES.has(String(t.title ?? '')))
+      .map((t) =>
+        auth.supabase
+          .from('masters')
+          .update({ title: String(t.title), updated_at: new Date().toISOString() })
+          .eq('id', t.master_id)
+          .eq('term_id', termId)
+      );
+    if (titleUpdates.length > 0) {
+      const results = await Promise.all(titleUpdates);
+      const errRes = results.find((r) => r.error);
+      if (errRes?.error) {
+        return NextResponse.json({ error: errRes.error.message }, { status: 500 });
+      }
+    }
+  }
+
   invalidateDatasetCache();
   return NextResponse.json({ ok: true, termId, savedCount, removedCount: toDeleteMasterIds.length });
 }
