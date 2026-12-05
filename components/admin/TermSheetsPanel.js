@@ -45,6 +45,7 @@ export default function TermSheetsPanel({
         zoom_tab_name: activeTerm.zoom_tab_name || '',
       });
       setVerifyResult(null);
+      setFeedback(null);
     }
   }, [activeTerm?.id, activeTerm?.updated_at]);
 
@@ -298,6 +299,7 @@ export default function TermSheetsPanel({
               <label className="form-label">Term Name</label>
               <input
                 className="form-input"
+                required
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
@@ -314,6 +316,7 @@ export default function TermSheetsPanel({
               <label className="form-label">Schedule Sheet ID</label>
               <input
                 className="form-input"
+                required
                 value={form.schedule_sheet_id}
                 onChange={(e) => setForm({ ...form, schedule_sheet_id: e.target.value })}
               />

@@ -434,3 +434,62 @@ test('Multi-professor course separation across parser, build, query, and Zoom jo
   assert.equal(joinedAshish.zoomLink, 'https://zoom.us/j/555000111');
   assert.equal(joinedHarsh.zoomLink, 'https://zoom.us/j/555000222');
 });
+
+test('Tier 2 Clash Advice: "Both in Other Sections" when 1-keep fails but all-swap is clash-free', () => {
+  const rawEvents = [
+    // Sec A cluster: Course A (09:00-11:00) overlaps Course B (10:00-12:00)
+    { date: '2026-06-22', dow: 'Mon', week: 4, section: 'A', startMin: 540, endMin: 660, course: 'Course A', type: 'Course', status: 'Active', room: 'LT 1', rawText: 'Course A' },
+    { date: '2026-06-22', dow: 'Mon', week: 4, section: 'A', startMin: 600, endMin: 720, course: 'Course B', type: 'Course', status: 'Active', room: 'LT 2', rawText: 'Course B' },
+    // Course A alt in Sec B at 11:15-13:15 (overlaps Course B in Sec A)
+    { date: '2026-06-22', dow: 'Mon', week: 4, section: 'B', startMin: 675, endMin: 795, course: 'Course A', type: 'Course', status: 'Active', room: 'LT 3', zoomLink: 'https://zoom.us/j/tier2a', rawText: 'Course A' },
+    // Course B alt in Sec C at 08:30-09:30 (overlaps Course A in Sec A)
+    { date: '2026-06-22', dow: 'Mon', week: 4, section: 'C', startMin: 510, endMin: 570, course: 'Course B', type: 'Course', status: 'Active', room: 'LT 4', zoomLink: 'https://zoom.us/j/tier2b', rawText: 'Course B' },
+  ];
+
+  const dataset = buildDataset(rawEvents);
+  const advice = getClashAdvice(dataset, 'A', '2026-06-22', '2026-06-22');
+  assert.equal(advice.hasClash, true);
+  assert.equal(advice.recommendation.hasClashFreeOption, true);
+  assert.equal(advice.recommendation.mode, 'all_swap');
+  assert.equal(advice.recommendation.badgeText, 'Both in Other Sections');
+  assert.equal(advice.recommendation.crossSectionSwaps.length, 2);
+  assert.deepEqual(advice.recommendation.crossSectionSwaps[0].sections, ['B']);
+  assert.equal(advice.recommendation.crossSectionSwaps[0].zoomLink, 'https://zoom.us/j/tier2a');
+  assert.deepEqual(advice.recommendation.crossSectionSwaps[1].sections, ['C']);
+  assert.equal(advice.recommendation.crossSectionSwaps[1].zoomLink, 'https://zoom.us/j/tier2b');
+});
+
+test('Tier 3 Clash Advice: "Best Available (Partial Overlap)" and conflict-count sorting', () => {
+  const rawEvents = [
+    // Sec A cluster at 09:00-11:00: Course P (no alts) + Course Q
+    { date: '2026-06-23', dow: 'Tue', week: 4, section: 'A', startMin: 540, endMin: 660, course: 'Course P', type: 'Course', status: 'Active', room: 'LT 1', rawText: 'Course P' },
+    { date: '2026-06-23', dow: 'Tue', week: 4, section: 'A', startMin: 540, endMin: 660, course: 'Course Q', type: 'Course', status: 'Active', room: 'LT 2', rawText: 'Course Q' },
+    // Sec A has 2 overlapping classes at 11:15-13:15 and 1 class at 14:15-16:15
+    { date: '2026-06-23', dow: 'Tue', week: 4, section: 'A', startMin: 675, endMin: 795, course: 'Course R1', type: 'Course', status: 'Active', room: 'LT 3', rawText: 'Course R1' },
+    { date: '2026-06-23', dow: 'Tue', week: 4, section: 'A', startMin: 675, endMin: 795, course: 'Course R2', type: 'Course', status: 'Active', room: 'LT 4', rawText: 'Course R2' },
+    { date: '2026-06-23', dow: 'Tue', week: 4, section: 'A', startMin: 855, endMin: 975, course: 'Course S1', type: 'Course', status: 'Active', room: 'LT 5', rawText: 'Course S1' },
+    // Course Q alts: Sec B at 11:15-13:15 (2 conflicts), Sec C at 14:15-16:15 (1 conflict)
+    { date: '2026-06-23', dow: 'Tue', week: 4, section: 'B', startMin: 675, endMin: 795, course: 'Course Q', type: 'Course', status: 'Active', room: 'LT 6', rawText: 'Course Q' },
+    { date: '2026-06-23', dow: 'Tue', week: 4, section: 'C', startMin: 855, endMin: 975, course: 'Course Q', type: 'Course', status: 'Active', room: 'LT 7', zoomLink: 'https://zoom.us/j/tier3q', rawText: 'Course Q' },
+  ];
+
+  const dataset = buildDataset(rawEvents);
+  const secAQ = dataset.sessions.find(s => s.section === 'A' && s.course === 'Course Q');
+  const alts = queryAlternates(dataset, 'A', secAQ.id, { todayISO: '2026-06-23' });
+  assert.equal(alts.rows.length, 2);
+  assert.equal(alts.rows[0].free, false);
+  assert.deepEqual(alts.rows[0].sections, ['C']);
+  assert.equal(alts.rows[0].conflictsWith.length, 1);
+  assert.equal(alts.rows[1].conflictsWith.length, 2);
+
+  const advice = getClashAdvice(dataset, 'A', '2026-06-23', '2026-06-23');
+  assert.equal(advice.hasClash, true);
+  assert.equal(advice.recommendation.hasClashFreeOption, false);
+  assert.equal(advice.recommendation.mode, 'partial_overlap');
+  assert.equal(advice.recommendation.badgeText, 'Best Available (Partial Overlap)');
+  assert.equal(advice.recommendation.attendCourse, 'Course P');
+  assert.equal(advice.recommendation.skipCourse, 'Course Q');
+  assert.equal(advice.recommendation.crossSectionSwaps.length, 1);
+  assert.deepEqual(advice.recommendation.crossSectionSwaps[0].sections, ['C']);
+  assert.equal(advice.recommendation.crossSectionSwaps[0].zoomLink, 'https://zoom.us/j/tier3q');
+});

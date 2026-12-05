@@ -105,36 +105,27 @@ export default function CsvImportPanel({ term, onImportSuccess }) {
           </button>
 
           <div className="segmented-control">
-            <button
-              type="button"
-              className={`segmented-tab ${importType === 'courses' ? 'is-active' : ''}`}
-              onClick={() => {
-                setImportType('courses');
-                setResult(null);
-              }}
-            >
-              Courses CSV
-            </button>
-            <button
-              type="button"
-              className={`segmented-tab ${importType === 'masters' ? 'is-active' : ''}`}
-              onClick={() => {
-                setImportType('masters');
-                setResult(null);
-              }}
-            >
-              Professors CSV
-            </button>
-            <button
-              type="button"
-              className={`segmented-tab ${importType === 'mappings' ? 'is-active' : ''}`}
-              onClick={() => {
-                setImportType('mappings');
-                setResult(null);
-              }}
-            >
-              Combined Mapping CSV
-            </button>
+            {[
+              { key: 'courses', label: 'Courses CSV' },
+              { key: 'masters', label: 'Professors CSV' },
+              { key: 'mappings', label: 'Combined Mapping CSV' },
+            ].map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                className={`segmented-tab ${importType === tab.key ? 'is-active' : ''}`}
+                onClick={() => {
+                  setImportType(tab.key);
+                  setResult(null);
+                  setError('');
+                  setFileName('');
+                  setCsvText('');
+                  if (fileInputRef.current) fileInputRef.current.value = '';
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
       </div>
@@ -167,7 +158,10 @@ export default function CsvImportPanel({ term, onImportSuccess }) {
           type="file"
           accept=".csv,text/csv"
           style={{ display: 'none' }}
-          onChange={(e) => handleFile(e.target.files?.[0])}
+          onChange={(e) => {
+            handleFile(e.target.files?.[0]);
+            e.target.value = '';
+          }}
         />
         <div className="csv-dropzone-title">
           {fileName
@@ -295,6 +289,11 @@ export default function CsvImportPanel({ term, onImportSuccess }) {
                   ))}
                 </tbody>
               </table>
+              {parsed.validRows.length > 50 && (
+                <p className="page-subtitle" style={{ padding: '8px 12px', margin: 0 }}>
+                  Showing first 50 of {parsed.validRows.length} valid rows.
+                </p>
+              )}
             </div>
           )}
 
@@ -356,6 +355,11 @@ export default function CsvImportPanel({ term, onImportSuccess }) {
                   )}
                 </tbody>
               </table>
+              {parsed.validRows.length > 50 && (
+                <p className="page-subtitle" style={{ padding: '8px 12px', margin: 0 }}>
+                  Showing first 50 of {parsed.validRows.length} valid rows.
+                </p>
+              )}
             </div>
           )}
         </div>

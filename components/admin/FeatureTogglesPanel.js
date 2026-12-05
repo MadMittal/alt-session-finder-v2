@@ -107,7 +107,7 @@ export default function FeatureTogglesPanel({ settings, onSettingsChange }) {
                   type="checkbox"
                   className="ios-toggle-input"
                   checked={isOn}
-                  disabled={isSaving}
+                  disabled={Boolean(savingKey)}
                   onChange={() => handleToggle(item.key)}
                   aria-label={item.label}
                 />

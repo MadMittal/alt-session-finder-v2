@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { SECTIONS, addDaysISO, getTodayIST } from '../lib/config.js';
 import { queryTimetable, queryUpcomingClashDays } from '../lib/query.js';
@@ -15,6 +15,49 @@ const RANGE_OPTIONS = [
   { key: '15d', label: 'Next 15 Days', days: 14 },
   { key: 'all', label: 'All', days: null },
 ];
+
+class TabErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error) {
+    return {
+      hasError: true,
+      message: error?.message || 'An unexpected error occurred while rendering this view.',
+    };
+  }
+
+  componentDidUpdate(prevProps) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false, message: '' });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="empty-state">
+          <div className="alert-banner is-error" style={{ maxWidth: 520, margin: '0 auto 12px' }}>
+            <span>{this.state.message}</span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => {
+              this.setState({ hasError: false, message: '' });
+              if (this.props.onReset) this.props.onReset();
+            }}
+          >
+            Reset View
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 export default function StudentApp({ initialData, initialError = null }) {
   const [bootstrap, setBootstrap] = useState(initialData);
@@ -72,11 +115,39 @@ export default function StudentApp({ initialData, initialError = null }) {
     }
   }, []);
 
-  // Periodic poll every 60s to reflect admin feature toggle or term changes
+  const lastStatusRef = useRef({
+    version: null,
+    generatedAt: initialData?.dataset?.meta?.generatedAt || null,
+  });
+
+  // Poll lightweight /api/status every 3 minutes; only fetch full /api/bootstrap if cache changed
   useEffect(() => {
-    const id = setInterval(() => {
-      fetchBootstrap(false);
-    }, 60000);
+    const id = setInterval(async () => {
+      try {
+        const res = await fetch('/api/status', { cache: 'no-store' });
+        if (!res.ok) return;
+        const status = await res.json();
+        const cache = status?.cache;
+        if (!cache) return;
+
+        const prev = lastStatusRef.current;
+        const versionChanged =
+          prev.version !== null && cache.version !== undefined && cache.version !== prev.version;
+        const generatedChanged =
+          cache.generatedAt && prev.generatedAt && cache.generatedAt !== prev.generatedAt;
+
+        lastStatusRef.current = {
+          version: cache.version ?? prev.version,
+          generatedAt: cache.generatedAt || prev.generatedAt,
+        };
+
+        if (versionChanged || generatedChanged) {
+          fetchBootstrap(false);
+        }
+      } catch {
+        // Ignore transient status poll errors
+      }
+    }, 180000);
     return () => clearInterval(id);
   }, [fetchBootstrap]);
 
@@ -292,14 +363,15 @@ export default function StudentApp({ initialData, initialError = null }) {
             </div>
           )}
 
-          {!dataset ? (
-            <div className="empty-state">
-              <div className="empty-state-title">Timetable unavailable</div>
-              <p className="empty-state-desc">
-                Could not load sessions. Click Refresh above to try again.
-              </p>
-            </div>
-          ) : activeTab === 'schedule' ? (
+          <TabErrorBoundary resetKey={activeTab} onReset={() => setActiveTab('schedule')}>
+            {!dataset ? (
+              <div className="empty-state">
+                <div className="empty-state-title">Timetable unavailable</div>
+                <p className="empty-state-desc">
+                  Could not load sessions. Click Refresh above to try again.
+                </p>
+              </div>
+            ) : activeTab === 'schedule' ? (
             scheduleDays.length === 0 ? (
               <div className="empty-state">
                 <div className="empty-state-title">
@@ -377,14 +449,15 @@ export default function StudentApp({ initialData, initialError = null }) {
               showZoomLinks={showZoomLinks}
               todayISO={todayISO}
             />
-          ) : (
-            <SubjectBrowser
-              dataset={dataset}
-              section={section}
-              showZoomLinks={showZoomLinks}
-              todayISO={todayISO}
-            />
-          )}
+            ) : (
+              <SubjectBrowser
+                dataset={dataset}
+                section={section}
+                showZoomLinks={showZoomLinks}
+                todayISO={todayISO}
+              />
+            )}
+          </TabErrorBoundary>
         </div>
       </main>
 

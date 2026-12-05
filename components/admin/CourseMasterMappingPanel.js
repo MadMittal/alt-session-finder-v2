@@ -18,6 +18,9 @@ export default function CourseMasterMappingPanel({ term, refreshSignal }) {
       setCourses([]);
       setMasters([]);
       setSelectionMap({});
+      setDirty(false);
+      setFeedback('');
+      setError('');
       return;
     }
     setLoading(true);
@@ -73,12 +76,10 @@ export default function CourseMasterMappingPanel({ term, refreshSignal }) {
     setError('');
     setFeedback('');
     try {
-      const mappings = masters
-        .filter((m) => Boolean(selectionMap[m.id]))
-        .map((m) => ({
-          master_id: m.id,
-          course_id: selectionMap[m.id],
-        }));
+      const mappings = masters.map((m) => ({
+        master_id: m.id,
+        course_id: selectionMap[m.id] || null,
+      }));
       const masterTitles = masters.map((m) => ({
         master_id: m.id,
         title: titleMap[m.id] !== undefined ? titleMap[m.id] : 'Prof.',

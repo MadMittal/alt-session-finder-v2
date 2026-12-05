@@ -74,6 +74,12 @@ export default function AdminUsersPanel({ userEmail, userRole }) {
   }
 
   async function handleRemoveAdmin(admin) {
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(`Remove admin access for ${admin.email || admin.user_id}?`)
+    ) {
+      return;
+    }
     setRemovingId(admin.user_id);
     setStatus(null);
     try {

@@ -53,12 +53,31 @@ export default function ClashResolverModal({
     if (!advice?.hasClash) return '';
     const lines = [`Clash Plan — ${advice.dow}, ${advice.date} (Section ${section})`, ''];
     for (const cluster of advice.clusters) {
-      const recId = cluster.recommendation?.attendSessionId;
-      const keepId = selectedKeepByCluster[cluster.clusterIndex] || recId || cluster.evaluatedSessions[0]?.session?.id;
+      const rec = cluster.recommendation;
+      const manualKeepId = selectedKeepByCluster[cluster.clusterIndex];
+
+      lines.push(`Cluster (${cluster.timeFormatted}):`);
+      if (!manualKeepId && rec?.mode === 'all_swap' && Array.isArray(rec?.crossSectionSwaps) && rec.crossSectionSwaps.length > 0) {
+        lines.push(`  PLAN: ${rec.badgeText || 'Both in Other Sections'}`);
+        for (const swap of rec.crossSectionSwaps) {
+          const secLabel = (swap.sections || swap.alternate?.sections || []).join('/');
+          const dateStr = swap.dateLabel || `${swap.alternate?.dow || ''}, ${swap.alternate?.date || ''}`;
+          const timeStr = swap.timeLabel || swap.alternate?.timeFormatted || '';
+          const zLink = swap.zoomLink || swap.alternate?.zoomLink;
+          lines.push(`  SWAP: ${swap.session?.course || 'Class'} -> ${dateStr} ${timeStr} w/ Sec ${secLabel}`);
+          if (showZoomLinks && zLink) {
+            lines.push(`    Alt Zoom: ${zLink}`);
+          }
+        }
+        lines.push('');
+        continue;
+      }
+
+      const recId = rec?.attendSessionId;
+      const keepId = manualKeepId || recId || cluster.evaluatedSessions[0]?.session?.id;
       const kept = cluster.evaluatedSessions.find((e) => e.session.id === keepId) || cluster.evaluatedSessions[0];
       const skipped = cluster.evaluatedSessions.filter((e) => e.session.id !== kept?.session?.id);
 
-      lines.push(`Cluster (${cluster.timeFormatted}):`);
       if (kept) {
         lines.push(`  KEEP: ${kept.session.course} (${kept.session.timeFormatted}, Room ${kept.session.room || 'TBD'})`);
         if (showZoomLinks && kept.session.zoomLink) {
@@ -178,6 +197,64 @@ export default function ClashResolverModal({
                     </div>
                   )}
 
+                  {rec?.mode === 'all_swap' &&
+                    Array.isArray(rec?.crossSectionSwaps) &&
+                    rec.crossSectionSwaps.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <div
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 600,
+                            color: 'var(--text-secondary)',
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.04em',
+                          }}
+                        >
+                          Recommended Cross-Section Plan
+                        </div>
+                        {rec.crossSectionSwaps.map((swap, idx) => {
+                          const secList = swap.sections || swap.alternate?.sections || [];
+                          const dateStr =
+                            swap.dateLabel ||
+                            `${swap.alternate?.dow || ''}, ${swap.alternate?.date || ''}`;
+                          const timeStr = swap.timeLabel || swap.alternate?.timeFormatted || '';
+                          const roomStr = swap.alternate?.room || 'TBD';
+                          const zLink = swap.zoomLink || swap.alternate?.zoomLink;
+                          return (
+                            <div
+                              key={`${swap.session?.id || idx}-swap`}
+                              className="clash-alt-row"
+                              style={{
+                                borderColor: 'var(--green-border)',
+                                background: 'var(--bg-surface)',
+                              }}
+                            >
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                                <div
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 8,
+                                    flexWrap: 'wrap',
+                                  }}
+                                >
+                                  <span style={{ fontWeight: 600, fontSize: 13.5 }}>
+                                    {swap.session?.course}
+                                    {swap.session?.no ? ` (#${swap.session.no})` : ''}
+                                  </span>
+                                  <span className="badge badge-active">Sec {secList.join(', ')}</span>
+                                </div>
+                                <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                                  {dateStr} · {timeStr} · Room {roomStr}
+                                </span>
+                              </div>
+                              <ZoomButtons zoomLink={zLink} showZoomLinks={showZoomLinks} />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
                   <div className="clash-plan-list">
                     {ranked.map((opt) => {
                       const isSelected = opt.session.id === activeKeep?.session?.id;
@@ -219,7 +296,13 @@ export default function ClashResolverModal({
                                   Keep: {opt.session.course}
                                 </span>
                                 {isRecommended && (
-                                  <span className="badge badge-active">Recommended</span>
+                                  <span
+                                    className={`badge ${
+                                      rec?.hasClashFreeOption ? 'badge-active' : 'badge-clash'
+                                    }`}
+                                  >
+                                    {rec?.hasClashFreeOption ? 'Recommended' : 'Best Available'}
+                                  </span>
                                 )}
                                 {opt.session.category && (
                                   <span className="badge badge-quiz">{opt.session.category}</span>

@@ -6,7 +6,11 @@ import ZoomButtons from './ZoomButtons';
 
 export default function SubjectBrowser({ dataset, section, showZoomLinks, todayISO }) {
   const courses = useMemo(() => {
-    if (dataset?.courses?.length) return dataset.courses;
+    if (dataset?.courses?.length) {
+      return dataset.courses
+        .map((c) => (typeof c === 'string' ? c : c?.name))
+        .filter(Boolean);
+    }
     const set = new Set((dataset?.sessions || []).map((s) => s.course).filter(Boolean));
     return Array.from(set).sort();
   }, [dataset]);

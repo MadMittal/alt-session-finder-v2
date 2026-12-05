@@ -225,6 +225,8 @@ textarea {
   font-size: 13px;
   font-weight: 500;
   color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 
@@ -857,6 +859,7 @@ textarea {
 
 .admin-card-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1147,6 +1150,19 @@ textarea {
   .container,
   .top-nav-inner {
     padding: 0 16px;
+  }
+
+  .top-nav-inner {
+    height: auto;
+    min-height: 60px;
+    padding: 10px 16px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .top-nav-actions {
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .main-content {
