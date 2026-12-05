@@ -16,7 +16,9 @@ import {
   queryUpcomingClashDays,
   queryAlternates,
   getClashAdvice,
+  querySubjectSessions,
 } from '../lib/query.js';
+import { joinZoomLinksToSessions } from '../lib/zoom-sheets.js';
 
 test('Toggles: show_quizzes, show_tests, show_edterm ON/OFF behavior', () => {
   // OFF by default -> dropped as Non-Academic
@@ -128,8 +130,15 @@ test('buildDataset respects toggles and dynamic courseMasterMap vs FACULTY_MAP f
 
   // Toggles ON + dynamic courseMasterMap overriding 'bhupesh', falling back to FACULTY_MAP for 'pranav'
   const courseMasterMap = { bhupesh: 'Consumer Insights Lab' };
-  assert.equal(resolveFacultyCourse('Bhupesh', courseMasterMap), 'Consumer Insights Lab');
-  assert.equal(resolveFacultyCourse('Pranav', courseMasterMap), FACULTY_MAP.pranav);
+  const resolvedOverride = resolveFacultyCourse('Bhupesh', courseMasterMap);
+  assert.equal(resolvedOverride.course, 'Consumer Insights Lab');
+  assert.equal(resolvedOverride.master, 'Bhupesh');
+  assert.equal(resolvedOverride.masterKey, 'bhupesh');
+
+  const resolvedFallback = resolveFacultyCourse('Pranav', courseMasterMap);
+  assert.equal(resolvedFallback.course, FACULTY_MAP.pranav);
+  assert.equal(resolvedFallback.master, 'Pranav');
+  assert.equal(resolvedFallback.masterKey, 'pranav');
 
   const dsOn = buildDataset(rawEvents, {
     toggles: { show_quizzes: true, show_tests: true, show_edterm: false },
@@ -253,4 +262,167 @@ test('Clash detection, queryAlternates, and getClashAdvice', () => {
   assert.equal(advice.recommendation.attendCourse, 'Course X');
   assert.equal(advice.recommendation.skipCourse, 'Course Y');
   assert.equal(advice.recommendation.badgeText, 'Must-Attend Match');
+});
+
+test('Multi-professor course separation across parser, build, query, and Zoom join', () => {
+  // 1. Typo normalization: 'tathagath' -> master: 'Tathagata', masterKey: 'tathagata'
+  const tath = resolveFacultyCourse('Tathagath');
+  assert.deepEqual(tath, {
+    course: 'HRM',
+    master: 'Tathagata',
+    masterKey: 'tathagata',
+  });
+
+  // 2. Classify B2B Marketing with Ashish vs Harsh, plus single-prof Market Research 1 (Bhupesh)
+  const ashishCls = classifySession('Ashish');
+  const harshCls = classifySession('Harsh');
+  const bhupeshCls = classifySession('Bhupesh');
+  assert.equal(ashishCls.baseCourse, 'B2B Marketing');
+  assert.equal(ashishCls.master, 'Ashish');
+  assert.equal(ashishCls.masterKey, 'ashish');
+  assert.equal(harshCls.baseCourse, 'B2B Marketing');
+  assert.equal(harshCls.master, 'Harsh');
+  assert.equal(harshCls.masterKey, 'harsh');
+  assert.equal(bhupeshCls.baseCourse, 'Market Research 1');
+  assert.equal(bhupeshCls.master, 'Bhupesh');
+
+  const rawEvents = [
+    // Section A: Clashing slot on 2026-06-20 at 09:00-11:00 between B2B Marketing (Ashish) and Market Research 1 (Bhupesh)
+    {
+      date: '2026-06-20',
+      dow: 'Sat',
+      week: 3,
+      section: 'A',
+      startMin: 540,
+      endMin: 660,
+      course: ashishCls.course,
+      baseCourse: ashishCls.baseCourse,
+      master: ashishCls.master,
+      masterKey: ashishCls.masterKey,
+      type: 'Course',
+      status: 'Active',
+      room: 'CDS 1',
+      rawText: '9.00 am to 11.00 am - Ashish',
+    },
+    {
+      date: '2026-06-20',
+      dow: 'Sat',
+      week: 3,
+      section: 'A',
+      startMin: 540,
+      endMin: 660,
+      course: bhupeshCls.course,
+      baseCourse: bhupeshCls.baseCourse,
+      master: bhupeshCls.master,
+      masterKey: bhupeshCls.masterKey,
+      type: 'Course',
+      status: 'Active',
+      room: 'CDS 2',
+      rawText: '9.00 am to 11.00 am - Bhupesh',
+    },
+    // Section B: B2B Marketing with Harsh (DIFFERENT professor — must NEVER be suggested to Ashish's student)
+    {
+      date: '2026-06-20',
+      dow: 'Sat',
+      week: 3,
+      section: 'B',
+      startMin: 855,
+      endMin: 975,
+      course: harshCls.course,
+      baseCourse: harshCls.baseCourse,
+      master: harshCls.master,
+      masterKey: harshCls.masterKey,
+      type: 'Course',
+      status: 'Active',
+      room: 'CDS 3',
+      rawText: '2.15 pm to 4.15 pm - Harsh',
+    },
+    // Section C: B2B Marketing with Ashish (SAME professor — valid alternate)
+    {
+      date: '2026-06-21',
+      dow: 'Sun',
+      week: 3,
+      section: 'C',
+      startMin: 675,
+      endMin: 795,
+      course: ashishCls.course,
+      baseCourse: ashishCls.baseCourse,
+      master: ashishCls.master,
+      masterKey: ashishCls.masterKey,
+      type: 'Course',
+      status: 'Active',
+      room: 'CDS 4',
+      rawText: '11.15 am to 1.15 pm - Ashish',
+    },
+  ];
+
+  const dataset = buildDataset(rawEvents);
+
+  // Multi-prof courses are qualified; single-prof course stays unqualified
+  const courseNames = dataset.courses.map(c => c.name);
+  assert.deepEqual(courseNames, [
+    'B2B Marketing (Ashish)',
+    'B2B Marketing (Harsh)',
+    'Market Research 1',
+  ]);
+
+  const secAAshish = dataset.sessions.find(s => s.section === 'A' && s.masterKey === 'ashish');
+  assert.equal(secAAshish.course, 'B2B Marketing (Ashish)');
+  assert.equal(secAAshish.baseCourse, 'B2B Marketing');
+  assert.equal(secAAshish.master, 'Ashish');
+
+  // queryAlternates for Ashish's Sec A session must ONLY return Sec C (Ashish), NEVER Sec B (Harsh)
+  const alts = queryAlternates(dataset, 'A', secAAshish.id, { todayISO: '2026-06-20' });
+  assert.equal(alts.reason, 'OK');
+  assert.equal(alts.rows.length, 1);
+  assert.deepEqual(alts.rows[0].sections, ['C']);
+  assert.equal(alts.rows[0].course, 'B2B Marketing (Ashish)');
+
+  // getClashAdvice must recommend Market Research 1 in Sec A + B2B Marketing (Ashish) in Sec C (never Harsh in Sec B)
+  const advice = getClashAdvice(dataset, 'A', '2026-06-20', '2026-06-20');
+  assert.equal(advice.hasClash, true);
+  assert.equal(advice.recommendation.hasClashFreeOption, true);
+  assert.equal(advice.recommendation.attendCourse, 'Market Research 1');
+  assert.equal(advice.recommendation.skipCourse, 'B2B Marketing (Ashish)');
+  assert.deepEqual(advice.recommendation.bestAlternateForSkipped.sections, ['C']);
+
+  // querySubjectSessions keeps Ashish and Harsh strictly separate
+  const ashishSubject = querySubjectSessions(dataset, 'B2B Marketing (Ashish)', 1, 'A', '2026-06-20');
+  assert.equal(ashishSubject.length, 2);
+  assert.deepEqual(
+    ashishSubject.flatMap(r => r.sections).sort(),
+    ['A', 'C']
+  );
+
+  const harshSubject = querySubjectSessions(dataset, 'B2B Marketing (Harsh)', 1, 'A', '2026-06-20');
+  assert.equal(harshSubject.length, 1);
+  assert.deepEqual(harshSubject[0].sections, ['B']);
+
+  // joinZoomLinksToSessions attaches Zoom links using baseCourse ('B2B Marketing') onto qualified courses
+  const zoomEntries = [
+    {
+      date: '2026-06-20',
+      section: 'A',
+      course: 'B2B Marketing',
+      normalizedCourse: 'b2b marketing',
+      startMin: 540,
+      endMin: 660,
+      zoomLink: 'https://zoom.us/j/555000111',
+    },
+    {
+      date: '2026-06-20',
+      section: 'B',
+      course: 'B2B Marketing',
+      normalizedCourse: 'b2b marketing',
+      startMin: 855,
+      endMin: 975,
+      zoomLink: 'https://zoom.us/j/555000222',
+    },
+  ];
+  const joined = joinZoomLinksToSessions(dataset.sessions, zoomEntries);
+  assert.equal(joined.matchedCount, 2);
+  const joinedAshish = joined.sessions.find(s => s.section === 'A' && s.masterKey === 'ashish');
+  const joinedHarsh = joined.sessions.find(s => s.section === 'B' && s.masterKey === 'harsh');
+  assert.equal(joinedAshish.zoomLink, 'https://zoom.us/j/555000111');
+  assert.equal(joinedHarsh.zoomLink, 'https://zoom.us/j/555000222');
 });

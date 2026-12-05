@@ -68,28 +68,28 @@ export async function PUT(request) {
   }
 
   const toUpsert = [];
-  const toDeleteCourseIds = [];
+  const toDeleteMasterIds = [];
 
   for (const item of body.mappings) {
-    if (!item?.course_id) continue;
-    if (!item.master_id) {
-      toDeleteCourseIds.push(item.course_id);
+    if (!item?.master_id) continue;
+    if (!item.course_id) {
+      toDeleteMasterIds.push(item.master_id);
     } else {
       toUpsert.push({
         term_id: termId,
-        course_id: item.course_id,
         master_id: item.master_id,
+        course_id: item.course_id,
         updated_at: new Date().toISOString(),
       });
     }
   }
 
-  if (toDeleteCourseIds.length > 0) {
+  if (toDeleteMasterIds.length > 0) {
     const { error: delErr } = await auth.supabase
       .from('course_master_mappings')
       .delete()
       .eq('term_id', termId)
-      .in('course_id', toDeleteCourseIds);
+      .in('master_id', toDeleteMasterIds);
     if (delErr) {
       return NextResponse.json({ error: delErr.message }, { status: 500 });
     }
@@ -99,7 +99,7 @@ export async function PUT(request) {
   if (toUpsert.length > 0) {
     const { error: upsErr } = await auth.supabase
       .from('course_master_mappings')
-      .upsert(toUpsert, { onConflict: 'term_id,course_id' });
+      .upsert(toUpsert, { onConflict: 'term_id,master_id' });
     if (upsErr) {
       return NextResponse.json({ error: upsErr.message }, { status: 500 });
     }
@@ -107,5 +107,5 @@ export async function PUT(request) {
   }
 
   invalidateDatasetCache();
-  return NextResponse.json({ ok: true, termId, savedCount, removedCount: toDeleteCourseIds.length });
+  return NextResponse.json({ ok: true, termId, savedCount, removedCount: toDeleteMasterIds.length });
 }

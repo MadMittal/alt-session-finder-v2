@@ -32,7 +32,9 @@ export default function CourseMasterMappingPanel({ term, refreshSignal }) {
       setMasters(data.masters || []);
       const nextMap = {};
       for (const m of data.mappings || []) {
-        nextMap[m.course_id] = m.master_id || '';
+        if (m.master_id) {
+          nextMap[m.master_id] = m.course_id || '';
+        }
       }
       setSelectionMap(nextMap);
       setDirty(false);
@@ -47,8 +49,8 @@ export default function CourseMasterMappingPanel({ term, refreshSignal }) {
     loadMappings();
   }, [loadMappings, refreshSignal]);
 
-  function handleChange(courseId, masterId) {
-    setSelectionMap((prev) => ({ ...prev, [courseId]: masterId }));
+  function handleChange(masterId, courseId) {
+    setSelectionMap((prev) => ({ ...prev, [masterId]: courseId }));
     setDirty(true);
     setFeedback('');
   }
@@ -59,10 +61,12 @@ export default function CourseMasterMappingPanel({ term, refreshSignal }) {
     setError('');
     setFeedback('');
     try {
-      const mappings = courses.map((c) => ({
-        course_id: c.id,
-        master_id: selectionMap[c.id] || null,
-      }));
+      const mappings = masters
+        .filter((m) => Boolean(selectionMap[m.id]))
+        .map((m) => ({
+          master_id: m.id,
+          course_id: selectionMap[m.id],
+        }));
       const res = await fetch('/api/admin/mappings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -82,20 +86,29 @@ export default function CourseMasterMappingPanel({ term, refreshSignal }) {
     }
   }
 
+  const mappedCount = masters.filter((m) => Boolean(selectionMap[m.id])).length;
+
   return (
     <div className="admin-card">
       <div className="admin-card-header">
         <div>
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>Course–Master Mapping</h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>Course–Master Mapping</h2>
+            {term?.id && masters.length > 0 && (
+              <span className="badge badge-neutral">
+                {mappedCount} / {masters.length} masters mapped
+              </span>
+            )}
+          </div>
           <p className="page-subtitle">
-            Assign each course in <strong>{term?.name || 'selected term'}</strong> to its faculty
-            master for automatic timetable name resolution.
+            Assign each faculty master in <strong>{term?.name || 'selected term'}</strong> to their
+            course. Multiple masters can be mapped to the same course.
           </p>
         </div>
         <button
           type="button"
           className="btn btn-primary btn-sm"
-          disabled={saving || !dirty || courses.length === 0}
+          disabled={saving || !dirty || masters.length === 0}
           onClick={handleSave}
         >
           {saving ? 'Saving…' : 'Save Mappings'}
@@ -120,11 +133,11 @@ export default function CourseMasterMappingPanel({ term, refreshSignal }) {
           <div className="empty-state-title">No term selected</div>
           <p className="empty-state-desc">Select or create a term first.</p>
         </div>
-      ) : courses.length === 0 ? (
+      ) : masters.length === 0 ? (
         <div className="empty-state">
-          <div className="empty-state-title">No courses imported for {term.name}</div>
+          <div className="empty-state-title">No masters imported for {term.name}</div>
           <p className="empty-state-desc">
-            Import a Courses CSV and Masters CSV first, then map them here.
+            Import a Masters CSV and Courses CSV first, then map each master to their course here.
           </p>
         </div>
       ) : (
@@ -132,30 +145,30 @@ export default function CourseMasterMappingPanel({ term, refreshSignal }) {
           <table className="data-table mapping-table">
             <thead>
               <tr>
-                <th>Course</th>
-                <th>Code</th>
-                <th>Aliases</th>
-                <th>Assigned Master</th>
+                <th>Master</th>
+                <th>Department</th>
+                <th>Email</th>
+                <th>Assigned Course</th>
               </tr>
             </thead>
             <tbody>
-              {courses.map((course) => (
-                <tr key={course.id}>
-                  <td style={{ fontWeight: 600 }}>{course.name}</td>
-                  <td>{course.code || '—'}</td>
-                  <td>{course.aliases?.length ? course.aliases.join(', ') : '—'}</td>
+              {masters.map((master) => (
+                <tr key={master.id}>
+                  <td style={{ fontWeight: 600 }}>{master.name}</td>
+                  <td>{master.department || '—'}</td>
+                  <td>{master.email || '—'}</td>
                   <td>
                     <select
                       className="mapping-select"
-                      aria-label={`Assign master for ${course.name}`}
-                      value={selectionMap[course.id] || ''}
-                      onChange={(e) => handleChange(course.id, e.target.value)}
+                      aria-label={`Assign course for ${master.name}`}
+                      value={selectionMap[master.id] || ''}
+                      onChange={(e) => handleChange(master.id, e.target.value)}
                     >
                       <option value="">— Unassigned —</option>
-                      {masters.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                          {m.department ? ` (${m.department})` : ''}
+                      {courses.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                          {c.code ? ` (${c.code})` : ''}
                         </option>
                       ))}
                     </select>
