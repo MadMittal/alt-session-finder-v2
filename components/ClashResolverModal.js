@@ -4,8 +4,21 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getClashAdvice } from '../lib/query.js';
 import ZoomButtons from './ZoomButtons';
 
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatHumanDate(isoDate, dow) {
+  if (!isoDate) return dow || '';
+  const parts = String(isoDate).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return isoDate;
+  const [, mo, d] = parts;
+  return `${dow ? dow + ', ' : ''}${d} ${SHORT_MONTHS[mo - 1] || ''}`.trim();
+}
+
 function getHorizonInfo(rec) {
-  if (!rec?.hasClashFreeOption) {
+  if (!rec || rec.badgeText === 'Action Required' || (!rec.mode && !rec.attendSessionId)) {
+    return { label: 'Action Required', cls: 'is-far' };
+  }
+  if (!rec.hasClashFreeOption) {
     return { label: 'Partial Overlap', cls: 'is-far' };
   }
   const days = rec.maxDaysAway ?? 0;
@@ -24,20 +37,43 @@ function getHorizonInfo(rec) {
 function getOptionSteps(rec, cluster, section) {
   if (!rec) return [];
 
+  const evaluated = cluster?.evaluatedSessions || [];
+
+  // Handle Action Required (no alternates available anywhere)
+  if (!rec.mode && !rec.attendSessionId) {
+    return evaluated
+      .map((ev) => ({
+        date: ev.session.date || '',
+        startMin: ev.session.startMin ?? 0,
+        whenLabel: `No other section available — ${rec.reason || 'Contact Academic Operations'}`,
+        course: ev.session.course,
+        no: ev.session.no || null,
+        room: ev.session.room || 'TBD',
+        zoomLink: ev.session.zoomLink || null,
+        variant: 'is-warn',
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date) || a.startMin - b.startMin);
+  }
+
   if (rec.mode === 'chain_swap' && Array.isArray(rec.chainSteps) && rec.chainSteps.length > 0) {
-    return rec.chainSteps.map((st) => ({
-      date: st.date || st.session?.date || '',
-      startMin: st.startMin ?? st.session?.startMin ?? 0,
-      whenLabel:
-        st.action === 'attend_own'
-          ? `${st.timeLabel} · Attend in Your Section ${section}`
-          : `${st.dateLabel} · ${st.timeLabel} · Attend in Section ${st.sections.join(', ')} (Moved)`,
-      course: st.session?.course || 'Class',
-      no: st.session?.no || null,
-      room: st.room || st.session?.room || 'TBD',
-      zoomLink: st.zoomLink || st.session?.zoomLink || null,
-      variant: st.action === 'attend_own' ? 'is-attend' : 'is-swap',
-    }));
+    return rec.chainSteps.map((st) => {
+      const dateStr =
+        st.dateLabel ||
+        formatHumanDate(st.date || st.session?.date, st.alternate?.dow || st.session?.dow);
+      return {
+        date: st.date || st.session?.date || '',
+        startMin: st.startMin ?? st.session?.startMin ?? 0,
+        whenLabel:
+          st.action === 'attend_own'
+            ? `${dateStr} · ${st.timeLabel} · Attend in Your Section ${section}`
+            : `${dateStr} · ${st.timeLabel} · Attend in Section ${st.sections.join(', ')} (Other Section)`,
+        course: st.session?.course || 'Class',
+        no: st.session?.no || null,
+        room: st.room || st.session?.room || 'TBD',
+        zoomLink: st.zoomLink || st.session?.zoomLink || null,
+        variant: st.action === 'attend_own' ? 'is-attend' : 'is-swap',
+      };
+    });
   }
 
   if (
@@ -49,12 +85,12 @@ function getOptionSteps(rec, cluster, section) {
       .map((swap) => {
         const secList = swap.sections || swap.alternate?.sections || [];
         const dateStr =
-          swap.dateLabel || `${swap.alternate?.dow || ''}, ${swap.alternate?.date || ''}`;
+          swap.dateLabel || formatHumanDate(swap.alternate?.date, swap.alternate?.dow);
         const timeStr = swap.timeLabel || swap.alternate?.timeFormatted || '';
         return {
           date: swap.alternate?.date || swap.session?.date || '',
           startMin: swap.alternate?.startMin ?? swap.session?.startMin ?? 0,
-          whenLabel: `${dateStr} · ${timeStr} · Attend in Section ${secList.join(', ')}`,
+          whenLabel: `${dateStr} · ${timeStr} · Attend in Section ${secList.join(', ')} (Other Section)`,
           course: swap.session?.course || 'Class',
           no: swap.session?.no || null,
           room: swap.alternate?.room || 'TBD',
@@ -65,16 +101,16 @@ function getOptionSteps(rec, cluster, section) {
       .sort((a, b) => a.date.localeCompare(b.date) || a.startMin - b.startMin);
   }
 
-  const evaluated = cluster?.evaluatedSessions || [];
   const kept = evaluated.find((e) => e.session.id === rec.attendSessionId) || evaluated[0];
   const skipped = evaluated.filter((e) => e.session.id !== kept?.session?.id);
   const steps = [];
 
   if (kept) {
+    const keptDate = formatHumanDate(kept.session.date, kept.session.dow);
     steps.push({
       date: kept.session.date || '',
       startMin: kept.session.startMin ?? 0,
-      whenLabel: `${kept.session.timeFormatted} · Attend now in Your Section ${section}`,
+      whenLabel: `${keptDate} · ${kept.session.timeFormatted} · Attend now in Your Section ${section}`,
       course: kept.session.course,
       no: kept.session.no || null,
       room: kept.session.room || 'TBD',
@@ -83,14 +119,27 @@ function getOptionSteps(rec, cluster, section) {
     });
   }
 
+  const swapsBySessionId = new Map();
+  if (Array.isArray(rec.crossSectionSwaps)) {
+    for (const sw of rec.crossSectionSwaps) {
+      if (sw?.session?.id && sw?.alternate) {
+        swapsBySessionId.set(sw.session.id, sw.alternate);
+      }
+    }
+  }
+
   for (const sk of skipped) {
     const alt =
-      (skipped.length === 1 ? rec.bestAlternateForSkipped : null) || sk.bestAlternate || null;
+      swapsBySessionId.get(sk.session.id) ||
+      (skipped.length === 1 ? rec.bestAlternateForSkipped : null) ||
+      sk.bestAlternate ||
+      null;
     if (alt?.free) {
+      const altDate = formatHumanDate(alt.date, alt.dow);
       steps.push({
         date: alt.date || '',
         startMin: alt.startMin ?? 0,
-        whenLabel: `${alt.dow}, ${alt.date} · ${alt.timeFormatted} · Skip now & attend in Section ${alt.sections.join(', ')}`,
+        whenLabel: `${altDate} · ${alt.timeFormatted} · Skip now & attend in Section ${alt.sections.join(', ')}`,
         course: sk.session.course,
         no: sk.session.no || null,
         room: alt.room || 'TBD',
@@ -98,11 +147,12 @@ function getOptionSteps(rec, cluster, section) {
         variant: 'is-swap',
       });
     } else if (alt) {
+      const altDate = formatHumanDate(alt.date, alt.dow);
       const conflictNames = alt.conflictsWith?.map((c) => c.course).join(', ') || 'another class';
       steps.push({
         date: alt.date || '',
         startMin: alt.startMin ?? 0,
-        whenLabel: `${alt.dow}, ${alt.date} · ${alt.timeFormatted} · Closest option: Section ${alt.sections.join(', ')} (Clashes with ${conflictNames})`,
+        whenLabel: `${altDate} · ${alt.timeFormatted} · Closest option: Section ${alt.sections.join(', ')} (Clashes with ${conflictNames})`,
         course: sk.session.course,
         no: sk.session.no || null,
         room: alt.room || 'TBD',
@@ -128,7 +178,7 @@ function getOptionSteps(rec, cluster, section) {
 
 function getOptionLabel(opt, idx, cluster) {
   if (opt.mode === 'chain_swap') {
-    return `${idx === 0 ? 'Best: ' : ''}2-Step Swap — Keep ${opt.attendCourse}`;
+    return `${idx === 0 ? 'Best: ' : ''}2-Step Plan — Keep ${opt.attendCourse}`;
   }
   if (opt.mode === 'all_swap') {
     return `${idx === 0 ? 'Best: ' : ''}Attend all in other sections`;
@@ -149,8 +199,8 @@ export default function ClashResolverModal({
   todayISO,
 }) {
   const [selectedIdxByCluster, setSelectedIdxByCluster] = useState({});
-  const [showOtherOptions, setShowOtherOptions] = useState(false);
-  const [showAlternateSlots, setShowAlternateSlots] = useState(false);
+  const [showOtherOptionsByCluster, setShowOtherOptionsByCluster] = useState({});
+  const [showAlternateSlotsByCluster, setShowAlternateSlotsByCluster] = useState({});
   const [copiedPlan, setCopiedPlan] = useState(false);
 
   const [showConstraintBar, setShowConstraintBar] = useState(false);
@@ -171,11 +221,21 @@ export default function ClashResolverModal({
     }
   }, [isOpen, dataset, section, date, todayISO, targetSessionId, activeConstraints]);
 
+  const orderedClusters = useMemo(() => {
+    if (!advice?.hasClash || !Array.isArray(advice.clusters)) return [];
+    const idx = advice.selectedClusterIndex ?? 0;
+    if (idx <= 0 || idx >= advice.clusters.length) return advice.clusters;
+    return [
+      advice.clusters[idx],
+      ...advice.clusters.filter((_, i) => i !== idx),
+    ];
+  }, [advice]);
+
   useEffect(() => {
     if (!isOpen) return;
     setSelectedIdxByCluster({});
-    setShowOtherOptions(false);
-    setShowAlternateSlots(false);
+    setShowOtherOptionsByCluster({});
+    setShowAlternateSlotsByCluster({});
     setCopiedPlan(false);
     setShowConstraintBar(false);
     setConstraintPrompt('');
@@ -245,8 +305,11 @@ export default function ClashResolverModal({
 
   function buildPlanSummary() {
     if (!advice?.hasClash) return '';
-    const lines = [`Your Simple Plan — ${advice.dow}, ${advice.date} (Section ${section})`, ''];
-    for (const cluster of advice.clusters) {
+    const lines = [
+      `Your Simple Plan — ${formatHumanDate(advice.date, advice.dow)} (Section ${section})`,
+      '',
+    ];
+    for (const cluster of orderedClusters) {
       const options =
         Array.isArray(cluster.evaluatedOptions) && cluster.evaluatedOptions.length > 0
           ? cluster.evaluatedOptions
@@ -280,7 +343,7 @@ export default function ClashResolverModal({
     }
   }
 
-  const firstClusterCount = advice?.clusters?.[0]?.evaluatedSessions?.length || 2;
+  const primaryClusterCount = orderedClusters[0]?.evaluatedSessions?.length || 2;
 
   return (
     <div
@@ -300,8 +363,8 @@ export default function ClashResolverModal({
             </h2>
             {advice?.hasClash && (
               <p className="page-subtitle" style={{ marginTop: 2 }}>
-                {advice.dow}, {advice.date} · Section {section} · {firstClusterCount} classes at the
-                same time — pick which one to attend
+                {formatHumanDate(advice.date, advice.dow)} · Section {section} ·{' '}
+                {primaryClusterCount} classes at the same time — pick which one to attend
               </p>
             )}
           </div>
@@ -319,7 +382,7 @@ export default function ClashResolverModal({
               </p>
             </div>
           ) : (
-            advice.clusters.map((cluster) => {
+            orderedClusters.map((cluster, pos) => {
               const options =
                 Array.isArray(cluster.evaluatedOptions) && cluster.evaluatedOptions.length > 0
                   ? cluster.evaluatedOptions
@@ -328,13 +391,17 @@ export default function ClashResolverModal({
               const activeRec = options[activeIdx] || cluster.recommendation;
               const horizon = getHorizonInfo(activeRec);
               const steps = getOptionSteps(activeRec, cluster, section);
-              const skippedForAlternates = (cluster.evaluatedSessions || []).filter(
-                (e) => e.session.id !== activeRec?.attendSessionId
-              );
+              const skippedForAlternates = activeRec?.attendSessionId
+                ? (cluster.evaluatedSessions || []).filter(
+                    (e) => e.session.id !== activeRec.attendSessionId
+                  )
+                : cluster.evaluatedSessions || [];
               const totalAltCount = skippedForAlternates.reduce(
                 (sum, sk) => sum + (sk.allAlternates?.length || 0),
                 0
               );
+              const showOtherOptions = Boolean(showOtherOptionsByCluster[cluster.clusterIndex]);
+              const showAlternateSlots = Boolean(showAlternateSlotsByCluster[cluster.clusterIndex]);
 
               return (
                 <section key={cluster.clusterIndex} className="clash-cluster">
@@ -342,16 +409,17 @@ export default function ClashResolverModal({
                   <div className="simple-plan-hero">
                     <div className="simple-plan-header">
                       <span className="simple-plan-title">
-                        Your Simple Plan · {cluster.timeFormatted}
+                        {orderedClusters.length > 1
+                          ? `Clash ${pos + 1} of ${orderedClusters.length} · `
+                          : 'Your Simple Plan · '}
+                        {cluster.timeFormatted}
                       </span>
                       <span className={`horizon-pill ${horizon.cls}`}>{horizon.label}</span>
                     </div>
 
                     {(activeRec?.mode === 'chain_swap' || activeRec?.mode === 'all_swap') && (
                       <div className="alert-banner is-success" style={{ padding: '8px 12px' }}>
-                        <span>
-                          Do these {steps.length} classes in order — zero clashes:
-                        </span>
+                        <span>Do these {steps.length} classes in order — zero clashes:</span>
                       </div>
                     )}
 
@@ -395,82 +463,100 @@ export default function ClashResolverModal({
                     </div>
                   </div>
 
-                  {/* Personal Constraint Helper */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    {!showConstraintBar && !activeConstraints ? (
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm disclosure-btn"
-                        onClick={() => setShowConstraintBar(true)}
-                      >
-                        <span>Have a personal constraint? (e.g. evaluation / timing)</span>
-                        <span>+ Add</span>
-                      </button>
-                    ) : (
-                      <div
-                        style={{
-                          padding: '12px 14px',
-                          borderRadius: 12,
-                          background: 'var(--bg-secondary)',
-                          border: '1px solid var(--border-hairline)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 8,
-                        }}
-                      >
-                        <form
-                          onSubmit={handleApplyConstraint}
-                          style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}
+                  {/* Personal Constraint Helper (shown once on primary cluster) */}
+                  {pos === 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {!showConstraintBar && !activeConstraints ? (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm disclosure-btn"
+                          onClick={() => setShowConstraintBar(true)}
                         >
-                          <input
-                            type="text"
-                            maxLength={500}
-                            className="form-input"
-                            style={{ flex: '1 1 240px', minHeight: 34 }}
-                            placeholder="e.g. Evaluation in Category Management, or can't attend 9 AM"
-                            value={constraintPrompt}
-                            onChange={(e) => setConstraintPrompt(e.target.value)}
-                          />
-                          <button
-                            type="submit"
-                            className="btn btn-primary btn-sm"
-                            disabled={applyingConstraint || !constraintPrompt.trim()}
+                          <span>Have a personal constraint? (e.g. evaluation / timing)</span>
+                          <span>+ Add</span>
+                        </button>
+                      ) : (
+                        <div
+                          style={{
+                            padding: '12px 14px',
+                            borderRadius: 12,
+                            background: 'var(--bg-secondary)',
+                            border: '1px solid var(--border-hairline)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 8,
+                          }}
+                        >
+                          <form
+                            onSubmit={handleApplyConstraint}
+                            style={{
+                              display: 'flex',
+                              gap: 8,
+                              flexWrap: 'wrap',
+                              alignItems: 'center',
+                            }}
                           >
-                            {applyingConstraint ? 'Applying…' : 'Apply'}
-                          </button>
-                          {(activeConstraints || showConstraintBar) && (
+                            <input
+                              type="text"
+                              maxLength={500}
+                              className="form-input"
+                              style={{ flex: '1 1 240px', minHeight: 34 }}
+                              placeholder="e.g. Evaluation in Category Management, or can't attend 9 AM"
+                              value={constraintPrompt}
+                              onChange={(e) => setConstraintPrompt(e.target.value)}
+                            />
                             <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => {
-                                handleClearConstraint();
-                                setShowConstraintBar(false);
+                              type="submit"
+                              className="btn btn-primary btn-sm"
+                              disabled={applyingConstraint || !constraintPrompt.trim()}
+                            >
+                              {applyingConstraint ? 'Applying…' : 'Apply'}
+                            </button>
+                            {(activeConstraints || showConstraintBar) && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => {
+                                  handleClearConstraint();
+                                  setShowConstraintBar(false);
+                                }}
+                              >
+                                {activeConstraints ? 'Clear' : 'Hide'}
+                              </button>
+                            )}
+                          </form>
+
+                          {constraintError && (
+                            <div
+                              className="alert-banner is-error"
+                              style={{ padding: '6px 10px', fontSize: 12 }}
+                            >
+                              <span>{constraintError}</span>
+                            </div>
+                          )}
+
+                          {activeConstraints && (
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 8,
+                                flexWrap: 'wrap',
                               }}
                             >
-                              {activeConstraints ? 'Clear' : 'Hide'}
-                            </button>
+                              <span className="badge badge-active">
+                                {constraintSource || 'Smart Match'}
+                              </span>
+                              <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                                {activeConstraints.summary ||
+                                  'Custom constraint applied to plan ranking.'}
+                              </span>
+                            </div>
                           )}
-                        </form>
-
-                        {constraintError && (
-                          <div className="alert-banner is-error" style={{ padding: '6px 10px', fontSize: 12 }}>
-                            <span>{constraintError}</span>
-                          </div>
-                        )}
-
-                        {activeConstraints && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                            <span className="badge badge-active">
-                              {constraintSource || 'Smart Match'}
-                            </span>
-                            <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                              {activeConstraints.summary || 'Custom constraint applied to plan ranking.'}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Progressive Disclosure 1: Other ranked options */}
                   {options.length > 1 && (
@@ -479,7 +565,12 @@ export default function ClashResolverModal({
                         type="button"
                         className="btn btn-secondary btn-sm disclosure-btn"
                         aria-expanded={showOtherOptions}
-                        onClick={() => setShowOtherOptions((v) => !v)}
+                        onClick={() =>
+                          setShowOtherOptionsByCluster((prev) => ({
+                            ...prev,
+                            [cluster.clusterIndex]: !prev[cluster.clusterIndex],
+                          }))
+                        }
                       >
                         <span>See other options ({options.length - 1})</span>
                         <span>{showOtherOptions ? '▲' : '▼'}</span>
@@ -531,11 +622,14 @@ export default function ClashResolverModal({
                         type="button"
                         className="btn btn-secondary btn-sm disclosure-btn"
                         aria-expanded={showAlternateSlots}
-                        onClick={() => setShowAlternateSlots((v) => !v)}
+                        onClick={() =>
+                          setShowAlternateSlotsByCluster((prev) => ({
+                            ...prev,
+                            [cluster.clusterIndex]: !prev[cluster.clusterIndex],
+                          }))
+                        }
                       >
-                        <span>
-                          Other times you can attend skipped classes ({totalAltCount})
-                        </span>
+                        <span>Other times you can attend skipped classes ({totalAltCount})</span>
                         <span>{showAlternateSlots ? '▲' : '▼'}</span>
                       </button>
 
@@ -582,7 +676,7 @@ export default function ClashResolverModal({
                                       }}
                                     >
                                       <span style={{ fontWeight: 600, fontSize: 13 }}>
-                                        {alt.dow}, {alt.date} · {alt.timeFormatted}
+                                        {formatHumanDate(alt.date, alt.dow)} · {alt.timeFormatted}
                                       </span>
                                       {alt.no ? (
                                         <span className="session-num-pill">

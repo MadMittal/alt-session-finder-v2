@@ -766,3 +766,59 @@ test('Personal Constraints: parseConstraintsFallback and getClashAdvice prioriti
   assert.equal(aiStep.startMin, 990);
   assert.deepEqual(aiStep.sections, ['H']);
 });
+
+test('Constraint edge cases, multi-cluster reservedSlots, and 3-way direct_swap mutual non-overlap', async () => {
+  const { parseConstraintsFallback } = await import('../lib/constraints.js');
+
+  // 1. Negative attend intent + "before 11 am" + qualified prof specificity
+  const c1 = parseConstraintsFallback("can't attend Category Management and can't attend before 11 am", [
+    'Category Management (Prof. Ritesh)',
+    'Unit Economics (Prof. Rohit)',
+  ]);
+  assert.deepEqual(c1.mustKeepCourses, []);
+  assert.equal(c1.avoidBeforeMin, 660);
+  assert.equal(c1.avoidAfterMin, null);
+
+  const c2 = parseConstraintsFallback('Evaluation in B2B Marketing (Prof. Ashish)', [
+    'B2B Marketing (Prof. Ashish)',
+    'B2B Marketing (Prof. Rao)',
+  ]);
+  assert.deepEqual(c2.mustKeepCourses, ['B2B Marketing (Prof. Ashish)']);
+
+  // 2. Multi-cluster reservedSlots: Cluster 1 takes 14:15-16:15 slot, Cluster 2 must pick 16:30-18:30 instead
+  const multiClusterEvents = [
+    // Cluster 1 at 09:00-11:00: Course A (no alts) + Course B (alts at 14:15 and 16:30)
+    { date: '2026-06-25', dow: 'Thu', week: 5, section: 'A', startMin: 540, endMin: 660, course: 'Course A', type: 'Course', status: 'Active', room: 'LT 1', rawText: 'Course A' },
+    { date: '2026-06-25', dow: 'Thu', week: 5, section: 'A', startMin: 540, endMin: 660, course: 'Course B', type: 'Course', status: 'Active', room: 'LT 2', rawText: 'Course B' },
+    { date: '2026-06-25', dow: 'Thu', week: 5, section: 'B', startMin: 855, endMin: 975, course: 'Course B', type: 'Course', status: 'Active', room: 'LT 3', rawText: 'Course B' },
+    // Cluster 2 at 11:15-13:15: Course C (no alts) + Course D (alts at 14:15 and 16:30)
+    { date: '2026-06-25', dow: 'Thu', week: 5, section: 'A', startMin: 675, endMin: 795, course: 'Course C', type: 'Course', status: 'Active', room: 'LT 4', rawText: 'Course C' },
+    { date: '2026-06-25', dow: 'Thu', week: 5, section: 'A', startMin: 675, endMin: 795, course: 'Course D', type: 'Course', status: 'Active', room: 'LT 5', rawText: 'Course D' },
+    { date: '2026-06-25', dow: 'Thu', week: 5, section: 'B', startMin: 855, endMin: 975, course: 'Course D', type: 'Course', status: 'Active', room: 'LT 6', rawText: 'Course D' },
+    { date: '2026-06-25', dow: 'Thu', week: 5, section: 'C', startMin: 990, endMin: 1110, course: 'Course D', type: 'Course', status: 'Active', room: 'LT 7', rawText: 'Course D' },
+  ];
+  const mcDataset = buildDataset(multiClusterEvents);
+  const mcAdvice = getClashAdvice(mcDataset, 'A', '2026-06-25', '2026-06-25');
+  assert.equal(mcAdvice.clusters.length, 2);
+  assert.equal(mcAdvice.clusters[0].recommendation.bestAlternateForSkipped.startMin, 855);
+  assert.equal(mcAdvice.clusters[1].recommendation.bestAlternateForSkipped.startMin, 990);
+
+  // 3. 3-way direct_swap: avoids colliding alternates for 2 skipped courses
+  const threeWayEvents = [
+    { date: '2026-06-26', dow: 'Fri', week: 5, section: 'A', startMin: 540, endMin: 660, course: 'C1', type: 'Course', status: 'Active', room: 'LT 1', rawText: 'C1' },
+    { date: '2026-06-26', dow: 'Fri', week: 5, section: 'A', startMin: 540, endMin: 660, course: 'C2', type: 'Course', status: 'Active', room: 'LT 2', rawText: 'C2' },
+    { date: '2026-06-26', dow: 'Fri', week: 5, section: 'A', startMin: 540, endMin: 660, course: 'C3', type: 'Course', status: 'Active', room: 'LT 3', rawText: 'C3' },
+    // C2 has alts at 14:15 (Sec B)
+    { date: '2026-06-26', dow: 'Fri', week: 5, section: 'B', startMin: 855, endMin: 975, course: 'C2', type: 'Course', status: 'Active', room: 'LT 4', rawText: 'C2' },
+    // C3 has alts at 14:15 (Sec B) AND 16:30 (Sec C) -> must pick 16:30 to avoid colliding with C2!
+    { date: '2026-06-26', dow: 'Fri', week: 5, section: 'B', startMin: 855, endMin: 975, course: 'C3', type: 'Course', status: 'Active', room: 'LT 5', rawText: 'C3' },
+    { date: '2026-06-26', dow: 'Fri', week: 5, section: 'C', startMin: 990, endMin: 1110, course: 'C3', type: 'Course', status: 'Active', room: 'LT 6', rawText: 'C3' },
+  ];
+  const twDataset = buildDataset(threeWayEvents);
+  const twAdvice = getClashAdvice(twDataset, 'A', '2026-06-26', '2026-06-26');
+  assert.equal(twAdvice.recommendation.mode, 'direct_swap');
+  assert.equal(twAdvice.recommendation.attendCourse, 'C1');
+  assert.equal(twAdvice.recommendation.crossSectionSwaps.length, 2);
+  const sTimes = twAdvice.recommendation.crossSectionSwaps.map(sw => sw.alternate.startMin).sort((a, b) => a - b);
+  assert.deepEqual(sTimes, [855, 990]);
+});
