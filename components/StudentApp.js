@@ -141,7 +141,10 @@ export default function StudentApp({ initialData, initialError = null }) {
           generatedAt: cache.generatedAt || prev.generatedAt,
         };
 
-        if (versionChanged || generatedChanged) {
+        const needsRefresh =
+          versionChanged || generatedChanged || cache.fresh === false || cache.cached === false;
+
+        if (needsRefresh) {
           fetchBootstrap(false);
         }
       } catch {
