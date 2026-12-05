@@ -152,15 +152,19 @@ export default function CourseMasterMappingPanel({ term, refreshSignal }) {
               </tr>
             </thead>
             <tbody>
-              {masters.map((master) => (
+              {masters.map((master) => {
+                const displayName = /^(prof\.?|dr\.?)\s+/i.test(master.name)
+                  ? master.name
+                  : `Prof. ${master.name}`;
+                return (
                 <tr key={master.id}>
-                  <td style={{ fontWeight: 600 }}>{master.name}</td>
+                  <td style={{ fontWeight: 600 }}>{displayName}</td>
                   <td>{master.department || '—'}</td>
                   <td>{master.email || '—'}</td>
                   <td>
                     <select
                       className="mapping-select"
-                      aria-label={`Assign course for ${master.name}`}
+                      aria-label={`Assign course for ${displayName}`}
                       value={selectionMap[master.id] || ''}
                       onChange={(e) => handleChange(master.id, e.target.value)}
                     >
@@ -174,7 +178,8 @@ export default function CourseMasterMappingPanel({ term, refreshSignal }) {
                     </select>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -132,12 +132,12 @@ test('buildDataset respects toggles and dynamic courseMasterMap vs FACULTY_MAP f
   const courseMasterMap = { bhupesh: 'Consumer Insights Lab' };
   const resolvedOverride = resolveFacultyCourse('Bhupesh', courseMasterMap);
   assert.equal(resolvedOverride.course, 'Consumer Insights Lab');
-  assert.equal(resolvedOverride.master, 'Bhupesh');
+  assert.equal(resolvedOverride.master, 'Prof. Bhupesh');
   assert.equal(resolvedOverride.masterKey, 'bhupesh');
 
   const resolvedFallback = resolveFacultyCourse('Pranav', courseMasterMap);
   assert.equal(resolvedFallback.course, FACULTY_MAP.pranav);
-  assert.equal(resolvedFallback.master, 'Pranav');
+  assert.equal(resolvedFallback.master, 'Prof. Pranav');
   assert.equal(resolvedFallback.masterKey, 'pranav');
 
   const dsOn = buildDataset(rawEvents, {
@@ -269,7 +269,7 @@ test('Multi-professor course separation across parser, build, query, and Zoom jo
   const tath = resolveFacultyCourse('Tathagath');
   assert.deepEqual(tath, {
     course: 'HRM',
-    master: 'Tathagata',
+    master: 'Prof. Tathagata',
     masterKey: 'tathagata',
   });
 
@@ -278,13 +278,13 @@ test('Multi-professor course separation across parser, build, query, and Zoom jo
   const harshCls = classifySession('Harsh');
   const bhupeshCls = classifySession('Bhupesh');
   assert.equal(ashishCls.baseCourse, 'B2B Marketing');
-  assert.equal(ashishCls.master, 'Ashish');
+  assert.equal(ashishCls.master, 'Prof. Ashish');
   assert.equal(ashishCls.masterKey, 'ashish');
   assert.equal(harshCls.baseCourse, 'B2B Marketing');
-  assert.equal(harshCls.master, 'Harsh');
+  assert.equal(harshCls.master, 'Prof. Harsh');
   assert.equal(harshCls.masterKey, 'harsh');
   assert.equal(bhupeshCls.baseCourse, 'Market Research 1');
-  assert.equal(bhupeshCls.master, 'Bhupesh');
+  assert.equal(bhupeshCls.master, 'Prof. Bhupesh');
 
   const rawEvents = [
     // Section A: Clashing slot on 2026-06-20 at 09:00-11:00 between B2B Marketing (Ashish) and Market Research 1 (Bhupesh)
@@ -361,40 +361,40 @@ test('Multi-professor course separation across parser, build, query, and Zoom jo
   // Multi-prof courses are qualified; single-prof course stays unqualified
   const courseNames = dataset.courses.map(c => c.name);
   assert.deepEqual(courseNames, [
-    'B2B Marketing (Ashish)',
-    'B2B Marketing (Harsh)',
+    'B2B Marketing (Prof. Ashish)',
+    'B2B Marketing (Prof. Harsh)',
     'Market Research 1',
   ]);
 
   const secAAshish = dataset.sessions.find(s => s.section === 'A' && s.masterKey === 'ashish');
-  assert.equal(secAAshish.course, 'B2B Marketing (Ashish)');
+  assert.equal(secAAshish.course, 'B2B Marketing (Prof. Ashish)');
   assert.equal(secAAshish.baseCourse, 'B2B Marketing');
-  assert.equal(secAAshish.master, 'Ashish');
+  assert.equal(secAAshish.master, 'Prof. Ashish');
 
   // queryAlternates for Ashish's Sec A session must ONLY return Sec C (Ashish), NEVER Sec B (Harsh)
   const alts = queryAlternates(dataset, 'A', secAAshish.id, { todayISO: '2026-06-20' });
   assert.equal(alts.reason, 'OK');
   assert.equal(alts.rows.length, 1);
   assert.deepEqual(alts.rows[0].sections, ['C']);
-  assert.equal(alts.rows[0].course, 'B2B Marketing (Ashish)');
+  assert.equal(alts.rows[0].course, 'B2B Marketing (Prof. Ashish)');
 
-  // getClashAdvice must recommend Market Research 1 in Sec A + B2B Marketing (Ashish) in Sec C (never Harsh in Sec B)
+  // getClashAdvice must recommend Market Research 1 in Sec A + B2B Marketing (Prof. Ashish) in Sec C (never Harsh in Sec B)
   const advice = getClashAdvice(dataset, 'A', '2026-06-20', '2026-06-20');
   assert.equal(advice.hasClash, true);
   assert.equal(advice.recommendation.hasClashFreeOption, true);
   assert.equal(advice.recommendation.attendCourse, 'Market Research 1');
-  assert.equal(advice.recommendation.skipCourse, 'B2B Marketing (Ashish)');
+  assert.equal(advice.recommendation.skipCourse, 'B2B Marketing (Prof. Ashish)');
   assert.deepEqual(advice.recommendation.bestAlternateForSkipped.sections, ['C']);
 
   // querySubjectSessions keeps Ashish and Harsh strictly separate
-  const ashishSubject = querySubjectSessions(dataset, 'B2B Marketing (Ashish)', 1, 'A', '2026-06-20');
+  const ashishSubject = querySubjectSessions(dataset, 'B2B Marketing (Prof. Ashish)', 1, 'A', '2026-06-20');
   assert.equal(ashishSubject.length, 2);
   assert.deepEqual(
     ashishSubject.flatMap(r => r.sections).sort(),
     ['A', 'C']
   );
 
-  const harshSubject = querySubjectSessions(dataset, 'B2B Marketing (Harsh)', 1, 'A', '2026-06-20');
+  const harshSubject = querySubjectSessions(dataset, 'B2B Marketing (Prof. Harsh)', 1, 'A', '2026-06-20');
   assert.equal(harshSubject.length, 1);
   assert.deepEqual(harshSubject[0].sections, ['B']);
 
