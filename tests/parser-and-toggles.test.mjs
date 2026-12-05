@@ -493,3 +493,239 @@ test('Tier 3 Clash Advice: "Best Available (Partial Overlap)" and conflict-count
   assert.deepEqual(advice.recommendation.crossSectionSwaps[0].sections, ['C']);
   assert.equal(advice.recommendation.crossSectionSwaps[0].zoomLink, 'https://zoom.us/j/tier3q');
 });
+
+test('Bounded 2-Hop Chain Swap: same-day 2-hop chain outranks 42-day-later direct swap (2026-12-05 Sec G case)', () => {
+  // Reproduces real 2026-12-05 Section G scenario:
+  // - Sec G 11:15-13:15: AI in Business - 3 (#5)
+  // - Sec G 14:15-16:15: Unit Economics (Prof. Rohit) (#2) clashes with Category Management (Prof. Ritesh) (#4)
+  // - Category Management #4 has today 11:15-13:15 (Sec E/F, blocked by AI in Business - 3 #5) AND 2027-01-16 (42d later, free)
+  // - AI in Business - 3 #5 has today 09:00-11:00 (Sec F, free)
+  const rawEvents = [
+    // AI in Business - 3: make Sec G session #5 by having 4 earlier active sessions, plus Sec F #5 today at 09:00
+    ...[1, 2, 3, 4].map(d => ({
+      date: `2026-12-0${d}`,
+      dow: 'Mon',
+      week: 1,
+      section: 'G',
+      startMin: 540,
+      endMin: 660,
+      course: 'AI in Business - 3',
+      type: 'Course',
+      status: 'Active',
+      room: 'Capital 1003',
+      rawText: 'Praxel',
+    })),
+    ...[1, 2, 3, 4].map(d => ({
+      date: `2026-12-0${d}`,
+      dow: 'Mon',
+      week: 1,
+      section: 'F',
+      startMin: 540,
+      endMin: 660,
+      course: 'AI in Business - 3',
+      type: 'Course',
+      status: 'Active',
+      room: 'Capital 1001',
+      rawText: 'Praxel',
+    })),
+    {
+      date: '2026-12-05',
+      dow: 'Sat',
+      week: 2,
+      section: 'G',
+      startMin: 675,
+      endMin: 795,
+      course: 'AI in Business - 3',
+      type: 'Course',
+      status: 'Active',
+      room: 'Capital 1003',
+      rawText: 'Praxel',
+    },
+    {
+      date: '2026-12-05',
+      dow: 'Sat',
+      week: 2,
+      section: 'F',
+      startMin: 540,
+      endMin: 660,
+      course: 'AI in Business - 3',
+      type: 'Course',
+      status: 'Active',
+      room: 'Capital 1001',
+      zoomLink: 'https://zoom.us/j/aibus5f',
+      rawText: 'Praxel',
+    },
+
+    // Unit Economics (Prof. Rohit): #1 earlier, #2 today at 14:15-16:15 in Sec G (only 1 total alt: 42 days later)
+    {
+      date: '2026-12-01',
+      dow: 'Tue',
+      week: 1,
+      section: 'G',
+      startMin: 855,
+      endMin: 975,
+      course: 'Unit Economics (Prof. Rohit)',
+      baseCourse: 'Unit Economics',
+      master: 'Prof. Rohit',
+      masterKey: 'rohit',
+      type: 'Course',
+      status: 'Active',
+      room: 'Capital 1002',
+      rawText: 'Rohit',
+    },
+    {
+      date: '2026-12-05',
+      dow: 'Sat',
+      week: 2,
+      section: 'G',
+      startMin: 855,
+      endMin: 975,
+      course: 'Unit Economics (Prof. Rohit)',
+      baseCourse: 'Unit Economics',
+      master: 'Prof. Rohit',
+      masterKey: 'rohit',
+      type: 'Course',
+      status: 'Active',
+      room: 'Capital 1002',
+      zoomLink: 'https://zoom.us/j/ue2g',
+      rawText: 'Rohit',
+    },
+
+    // Category Management (Prof. Ritesh): #1-#3 earlier, #4 today at 14:15-16:15 in Sec G,
+    // plus #4 today at 11:15-13:15 in Sec E/F, plus #4 42 days later (2027-01-16) in Sec C
+    ...[1, 2, 3].map(d => ({
+      date: `2026-12-0${d}`,
+      dow: 'Mon',
+      week: 1,
+      section: 'G',
+      startMin: 990,
+      endMin: 1110,
+      course: 'Category Management (Prof. Ritesh)',
+      baseCourse: 'Category Management',
+      master: 'Prof. Ritesh',
+      masterKey: 'ritesh',
+      type: 'Course',
+      status: 'Active',
+      room: 'Capital 1005',
+      rawText: 'Ritesh',
+    })),
+    ...[1, 2, 3].map(d => ({
+      date: `2026-12-0${d}`,
+      dow: 'Mon',
+      week: 1,
+      section: 'E',
+      startMin: 990,
+      endMin: 1110,
+      course: 'Category Management (Prof. Ritesh)',
+      baseCourse: 'Category Management',
+      master: 'Prof. Ritesh',
+      masterKey: 'ritesh',
+      type: 'Course',
+      status: 'Active',
+      room: 'Capital 1004',
+      rawText: 'Ritesh',
+    })),
+    ...[1, 2, 3].map(d => ({
+      date: `2026-12-0${d}`,
+      dow: 'Mon',
+      week: 1,
+      section: 'C',
+      startMin: 990,
+      endMin: 1110,
+      course: 'Category Management (Prof. Ritesh)',
+      baseCourse: 'Category Management',
+      master: 'Prof. Ritesh',
+      masterKey: 'ritesh',
+      type: 'Course',
+      status: 'Active',
+      room: 'Capital 1006',
+      rawText: 'Ritesh',
+    })),
+    {
+      date: '2026-12-05',
+      dow: 'Sat',
+      week: 2,
+      section: 'G',
+      startMin: 855,
+      endMin: 975,
+      course: 'Category Management (Prof. Ritesh)',
+      baseCourse: 'Category Management',
+      master: 'Prof. Ritesh',
+      masterKey: 'ritesh',
+      type: 'Course',
+      status: 'Active',
+      room: 'Capital 1005',
+      rawText: 'Ritesh',
+    },
+    {
+      date: '2026-12-05',
+      dow: 'Sat',
+      week: 2,
+      section: 'E',
+      startMin: 675,
+      endMin: 795,
+      course: 'Category Management (Prof. Ritesh)',
+      baseCourse: 'Category Management',
+      master: 'Prof. Ritesh',
+      masterKey: 'ritesh',
+      type: 'Course',
+      status: 'Active',
+      room: 'Capital 1004',
+      zoomLink: 'https://zoom.us/j/cat4e',
+      rawText: 'Ritesh',
+    },
+    {
+      date: '2027-01-16',
+      dow: 'Sat',
+      week: 8,
+      section: 'C',
+      startMin: 540,
+      endMin: 660,
+      course: 'Category Management (Prof. Ritesh)',
+      baseCourse: 'Category Management',
+      master: 'Prof. Ritesh',
+      masterKey: 'ritesh',
+      type: 'Course',
+      status: 'Active',
+      room: 'Capital 1006',
+      rawText: 'Ritesh',
+    },
+  ];
+
+  const dataset = buildDataset(rawEvents);
+  const advice = getClashAdvice(dataset, 'G', '2026-12-05', '2026-12-05');
+
+  assert.equal(advice.hasClash, true);
+  assert.equal(advice.recommendation.hasClashFreeOption, true);
+  assert.equal(advice.recommendation.mode, 'chain_swap');
+  assert.equal(advice.recommendation.badgeText, 'Same-Day Chain Swap');
+  assert.equal(advice.recommendation.maxDaysAway, 0);
+  assert.equal(advice.recommendation.attendCourse, 'Unit Economics (Prof. Rohit)');
+  assert.equal(advice.recommendation.skipCourse, 'Category Management (Prof. Ritesh)');
+
+  // Chronological 3-step chain: 09:00 AM AI in Business - 3 #5 -> 11:15 AM Category Management #4 -> 02:15 PM Unit Economics #2
+  const steps = advice.recommendation.chainSteps;
+  assert.equal(steps.length, 3);
+  assert.equal(steps[0].session.course, 'AI in Business - 3');
+  assert.equal(steps[0].session.no, 5);
+  assert.equal(steps[0].startMin, 540);
+  assert.deepEqual(steps[0].sections, ['F']);
+  assert.equal(steps[0].zoomLink, 'https://zoom.us/j/aibus5f');
+
+  assert.equal(steps[1].session.course, 'Category Management (Prof. Ritesh)');
+  assert.equal(steps[1].session.no, 4);
+  assert.equal(steps[1].startMin, 675);
+  assert.deepEqual(steps[1].sections, ['E']);
+  assert.equal(steps[1].zoomLink, 'https://zoom.us/j/cat4e');
+
+  assert.equal(steps[2].action, 'attend_own');
+  assert.equal(steps[2].session.course, 'Unit Economics (Prof. Rohit)');
+  assert.equal(steps[2].session.no, 2);
+  assert.equal(steps[2].startMin, 855);
+  assert.deepEqual(steps[2].sections, ['G']);
+
+  // Verify the 42-day-later direct swap is still present as a lower-ranked option in evaluatedOptions
+  assert.ok(advice.evaluatedOptions.length >= 2);
+  assert.equal(advice.evaluatedOptions[0].mode, 'chain_swap');
+  assert.ok(advice.evaluatedOptions.some(o => o.mode === 'direct_swap' && o.maxDaysAway === 42));
+});

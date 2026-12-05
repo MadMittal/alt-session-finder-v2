@@ -33,6 +33,9 @@ export default function SessionCard({
       <div className="session-card-header">
         <span className="session-time">{session.timeFormatted}</span>
         <div className="session-badges">
+          {session.no ? (
+            <span className="session-num-pill">Session #{session.no}</span>
+          ) : null}
           {session.isClashing ? (
             <span className="badge badge-clash">Clash</span>
           ) : isCancelled ? (
