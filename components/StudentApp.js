@@ -358,7 +358,7 @@ export default function StudentApp({ initialData, initialError = null }) {
                   })
                 }
               >
-                Resolve Next Clash
+                See What to Attend
               </button>
             </div>
           )}
@@ -420,7 +420,7 @@ export default function StudentApp({ initialData, initialError = null }) {
                             })
                           }
                         >
-                          Resolve Day Clashes
+                          See What to Attend
                         </button>
                       )}
                     </div>

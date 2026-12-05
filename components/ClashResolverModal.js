@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getClashAdvice } from '../lib/query.js';
 import ZoomButtons from './ZoomButtons';
 
@@ -24,8 +24,11 @@ export default function ClashResolverModal({
   showZoomLinks,
   todayISO,
 }) {
-  const [selectedKeepByCluster, setSelectedKeepByCluster] = useState({});
+  // 'auto' means follow recommended plan (including all_swap if recommended);
+  // otherwise stores the chosen sessionId to attend in own section
+  const [selectedPlanByCluster, setSelectedPlanByCluster] = useState({});
   const [copiedPlan, setCopiedPlan] = useState(false);
+  const modalBodyRef = useRef(null);
 
   const advice = useMemo(() => {
     if (!isOpen || !dataset || !date || !section) return null;
@@ -38,8 +41,11 @@ export default function ClashResolverModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setSelectedKeepByCluster({});
+    setSelectedPlanByCluster({});
     setCopiedPlan(false);
+    if (modalBodyRef.current) {
+      modalBodyRef.current.scrollTop = 0;
+    }
     const onKey = (e) => {
       if (e.key === 'Escape') onClose();
     };
@@ -51,52 +57,70 @@ export default function ClashResolverModal({
 
   function buildPlanSummary() {
     if (!advice?.hasClash) return '';
-    const lines = [`Clash Plan — ${advice.dow}, ${advice.date} (Section ${section})`, ''];
+    const lines = [`Your Simple Plan — ${advice.dow}, ${advice.date} (Section ${section})`, ''];
     for (const cluster of advice.clusters) {
       const rec = cluster.recommendation;
-      const manualKeepId = selectedKeepByCluster[cluster.clusterIndex];
+      const choice = selectedPlanByCluster[cluster.clusterIndex] || 'auto';
+      const usingAllSwap =
+        choice === 'auto' &&
+        rec?.mode === 'all_swap' &&
+        Array.isArray(rec?.crossSectionSwaps) &&
+        rec.crossSectionSwaps.length > 0;
 
-      lines.push(`Cluster (${cluster.timeFormatted}):`);
-      if (!manualKeepId && rec?.mode === 'all_swap' && Array.isArray(rec?.crossSectionSwaps) && rec.crossSectionSwaps.length > 0) {
-        lines.push(`  PLAN: ${rec.badgeText || 'Both in Other Sections'}`);
-        for (const swap of rec.crossSectionSwaps) {
-          const secLabel = (swap.sections || swap.alternate?.sections || []).join('/');
+      lines.push(`Time Window (${cluster.timeFormatted}):`);
+      if (usingAllSwap) {
+        rec.crossSectionSwaps.forEach((swap, idx) => {
+          const secLabel = (swap.sections || swap.alternate?.sections || []).join(', ');
           const dateStr = swap.dateLabel || `${swap.alternate?.dow || ''}, ${swap.alternate?.date || ''}`;
           const timeStr = swap.timeLabel || swap.alternate?.timeFormatted || '';
           const zLink = swap.zoomLink || swap.alternate?.zoomLink;
-          lines.push(`  SWAP: ${swap.session?.course || 'Class'} -> ${dateStr} ${timeStr} w/ Sec ${secLabel}`);
+          lines.push(
+            `  Step ${idx + 1} — Attend ${swap.session?.course || 'Class'} in Section ${secLabel}: ${dateStr} at ${timeStr} (Room ${swap.alternate?.room || 'TBD'})`
+          );
           if (showZoomLinks && zLink) {
-            lines.push(`    Alt Zoom: ${zLink}`);
+            lines.push(`    Zoom: ${zLink}`);
           }
-        }
+        });
         lines.push('');
         continue;
       }
 
       const recId = rec?.attendSessionId;
-      const keepId = manualKeepId || recId || cluster.evaluatedSessions[0]?.session?.id;
-      const kept = cluster.evaluatedSessions.find((e) => e.session.id === keepId) || cluster.evaluatedSessions[0];
+      const keepId =
+        (choice !== 'auto' ? choice : recId) || cluster.evaluatedSessions[0]?.session?.id;
+      const kept =
+        cluster.evaluatedSessions.find((e) => e.session.id === keepId) ||
+        cluster.evaluatedSessions[0];
       const skipped = cluster.evaluatedSessions.filter((e) => e.session.id !== kept?.session?.id);
 
       if (kept) {
-        lines.push(`  KEEP: ${kept.session.course} (${kept.session.timeFormatted}, Room ${kept.session.room || 'TBD'})`);
+        lines.push(
+          `  Step 1 — Attend now in Section ${section}: ${kept.session.course} (${kept.session.timeFormatted}, Room ${kept.session.room || 'TBD'})`
+        );
         if (showZoomLinks && kept.session.zoomLink) {
           lines.push(`    Zoom: ${kept.session.zoomLink}`);
         }
       }
-      for (const sk of skipped) {
+      skipped.forEach((sk, idx) => {
         const alt = sk.bestAlternate;
-        if (alt) {
+        if (alt && alt.free) {
           lines.push(
-            `  SWAP: ${sk.session.course} -> ${alt.date} (${alt.dow}) ${alt.timeFormatted} w/ Sec ${alt.sections.join('/')} [${alt.free ? 'Clash-Free' : 'Overlaps'}]`
+            `  Step ${idx + 2} — Skip ${sk.session.course} now -> Attend with Section ${alt.sections.join(', ')} on ${alt.dow}, ${alt.date} at ${alt.timeFormatted} (Free — No Clash)`
           );
           if (showZoomLinks && alt.zoomLink) {
-            lines.push(`    Alt Zoom: ${alt.zoomLink}`);
+            lines.push(`    Zoom: ${alt.zoomLink}`);
+          }
+        } else if (alt) {
+          lines.push(
+            `  Step ${idx + 2} — No completely free slot for ${sk.session.course} -> Closest option: Section ${alt.sections.join(', ')} on ${alt.dow}, ${alt.date} at ${alt.timeFormatted}`
+          );
+          if (showZoomLinks && alt.zoomLink) {
+            lines.push(`    Zoom: ${alt.zoomLink}`);
           }
         } else {
-          lines.push(`  SKIP: ${sk.session.course} (No alternate slots found)`);
+          lines.push(`  Step ${idx + 2} — No alternate slots found for ${sk.session.course}`);
         }
-      }
+      });
       lines.push('');
     }
     return lines.join('\n').trim();
@@ -114,6 +138,8 @@ export default function ClashResolverModal({
     }
   }
 
+  const firstClusterCount = advice?.clusters?.[0]?.evaluatedSessions?.length || 2;
+
   return (
     <div
       className="modal-backdrop"
@@ -124,16 +150,16 @@ export default function ClashResolverModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-dialog">
+      <div className="modal-dialog" style={{ maxHeight: '90vh' }}>
         <div className="modal-header">
           <div>
             <h2 id="clash-modal-title" className="modal-title">
-              Clash Resolver
+              See What to Attend
             </h2>
             {advice?.hasClash && (
               <p className="page-subtitle" style={{ marginTop: 2 }}>
-                {advice.dow}, {advice.date} · Section {section} · {advice.clusters.length}{' '}
-                {advice.clusters.length === 1 ? 'clash cluster' : 'clash clusters'}
+                {advice.dow}, {advice.date} · Section {section} · {firstClusterCount} classes at the
+                same time — pick which one to attend
               </p>
             )}
           </div>
@@ -142,7 +168,7 @@ export default function ClashResolverModal({
           </button>
         </div>
 
-        <div className="modal-body">
+        <div className="modal-body" ref={modalBodyRef}>
           {!advice?.hasClash ? (
             <div className="empty-state">
               <div className="empty-state-title">No clashes detected</div>
@@ -154,10 +180,15 @@ export default function ClashResolverModal({
             advice.clusters.map((cluster) => {
               const rec = cluster.recommendation;
               const ranked = rankEvaluatedOptions(cluster.evaluatedSessions, rec?.attendSessionId);
+              const choice = selectedPlanByCluster[cluster.clusterIndex] || 'auto';
+              const hasAllSwap =
+                rec?.mode === 'all_swap' &&
+                Array.isArray(rec?.crossSectionSwaps) &&
+                rec.crossSectionSwaps.length > 0;
+              const usingAllSwap = choice === 'auto' && hasAllSwap;
+
               const selectedKeepId =
-                selectedKeepByCluster[cluster.clusterIndex] ||
-                rec?.attendSessionId ||
-                ranked[0]?.session?.id;
+                (choice !== 'auto' ? choice : rec?.attendSessionId) || ranked[0]?.session?.id;
               const activeKeep =
                 ranked.find((item) => item.session.id === selectedKeepId) || ranked[0];
               const skippedItems = ranked.filter(
@@ -166,51 +197,49 @@ export default function ClashResolverModal({
 
               return (
                 <section key={cluster.clusterIndex} className="clash-cluster">
+                  {/* Hero Box: Your Simple Plan */}
                   <div
                     style={{
+                      padding: 16,
+                      borderRadius: 14,
+                      background: 'var(--bg-secondary)',
+                      border: `1.5px solid ${
+                        rec?.hasClashFreeOption || usingAllSwap
+                          ? 'var(--green-border)'
+                          : 'var(--amber-border)'
+                      }`,
                       display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      flexWrap: 'wrap',
-                      gap: 8,
+                      flexDirection: 'column',
+                      gap: 12,
                     }}
                   >
-                    <strong style={{ fontSize: 15 }}>
-                      Overlap Window · {cluster.timeFormatted}
-                    </strong>
-                    <span
-                      className={`badge ${
-                        rec?.hasClashFreeOption ? 'badge-active' : 'badge-clash'
-                      }`}
-                    >
-                      {rec?.badgeText || 'Review Options'}
-                    </span>
-                  </div>
-
-                  {rec?.reason && (
                     <div
-                      className={`alert-banner ${
-                        rec.hasClashFreeOption ? 'is-success' : 'is-warning'
-                      }`}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: 8,
+                      }}
                     >
-                      <span>{rec.reason}</span>
+                      <strong style={{ fontSize: 16 }}>
+                        Your Simple Plan · {cluster.timeFormatted}
+                      </strong>
+                      <span
+                        className={`badge ${
+                          rec?.hasClashFreeOption ? 'badge-active' : 'badge-clash'
+                        }`}
+                      >
+                        {rec?.hasClashFreeOption ? 'Clash-Free Plan' : 'Best Available'}
+                      </span>
                     </div>
-                  )}
 
-                  {rec?.mode === 'all_swap' &&
-                    Array.isArray(rec?.crossSectionSwaps) &&
-                    rec.crossSectionSwaps.length > 0 && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        <div
-                          style={{
-                            fontSize: 12,
-                            fontWeight: 600,
-                            color: 'var(--text-secondary)',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.04em',
-                          }}
-                        >
-                          Recommended Cross-Section Plan
+                    {usingAllSwap ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        <div className="alert-banner is-success" style={{ padding: '10px 12px' }}>
+                          <span>
+                            Good news! Attend both classes in other sections with zero clashes:
+                          </span>
                         </div>
                         {rec.crossSectionSwaps.map((swap, idx) => {
                           const secList = swap.sections || swap.alternate?.sections || [];
@@ -222,30 +251,29 @@ export default function ClashResolverModal({
                           const zLink = swap.zoomLink || swap.alternate?.zoomLink;
                           return (
                             <div
-                              key={`${swap.session?.id || idx}-swap`}
-                              className="clash-alt-row"
+                              key={`${swap.session?.id || idx}-hero-swap`}
                               style={{
-                                borderColor: 'var(--green-border)',
+                                padding: '12px 14px',
+                                borderRadius: 12,
                                 background: 'var(--bg-surface)',
+                                border: '1px solid var(--border-hairline)',
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                flexWrap: 'wrap',
+                                gap: 10,
                               }}
                             >
                               <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                                <div
-                                  style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 8,
-                                    flexWrap: 'wrap',
-                                  }}
-                                >
-                                  <span style={{ fontWeight: 600, fontSize: 13.5 }}>
-                                    {swap.session?.course}
-                                    {swap.session?.no ? ` (#${swap.session.no})` : ''}
-                                  </span>
-                                  <span className="badge badge-active">Sec {secList.join(', ')}</span>
-                                </div>
-                                <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                                  {dateStr} · {timeStr} · Room {roomStr}
+                                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--green-text)' }}>
+                                  STEP {idx + 1} — ATTEND IN SECTION {secList.join(', ')}
+                                </span>
+                                <span style={{ fontSize: 15, fontWeight: 600 }}>
+                                  {swap.session?.course}
+                                  {swap.session?.no ? ` (Session #${swap.session.no})` : ''}
+                                </span>
+                                <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                                  {dateStr} at {timeStr} · Room {roomStr}
                                 </span>
                               </div>
                               <ZoomButtons zoomLink={zLink} showZoomLinks={showZoomLinks} />
@@ -253,99 +281,181 @@ export default function ClashResolverModal({
                           );
                         })}
                       </div>
-                    )}
-
-                  <div className="clash-plan-list">
-                    {ranked.map((opt) => {
-                      const isSelected = opt.session.id === activeKeep?.session?.id;
-                      const isRecommended = opt.session.id === rec?.attendSessionId;
-                      return (
-                        <div
-                          key={opt.session.id}
-                          role="button"
-                          tabIndex={0}
-                          className={`clash-plan-card ${isSelected ? 'is-selected' : ''}`}
-                          onClick={() =>
-                            setSelectedKeepByCluster((prev) => ({
-                              ...prev,
-                              [cluster.clusterIndex]: opt.session.id,
-                            }))
-                          }
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              setSelectedKeepByCluster((prev) => ({
-                                ...prev,
-                                [cluster.clusterIndex]: opt.session.id,
-                              }));
-                            }
-                          }}
-                        >
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {/* Step 1: Attend now in own section */}
+                        {activeKeep && (
                           <div
                             style={{
+                              padding: '12px 14px',
+                              borderRadius: 12,
+                              background: 'var(--bg-surface)',
+                              border: '1px solid var(--green-border)',
                               display: 'flex',
                               justifyContent: 'space-between',
-                              alignItems: 'flex-start',
-                              gap: 12,
+                              alignItems: 'center',
                               flexWrap: 'wrap',
+                              gap: 10,
                             }}
                           >
-                            <div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                <span style={{ fontWeight: 600 }}>
-                                  Keep: {opt.session.course}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--green-text)' }}>
+                                STEP 1 — ATTEND NOW (YOUR SECTION {section})
+                              </span>
+                              <span style={{ fontSize: 15, fontWeight: 600 }}>
+                                {activeKeep.session.course}
+                                {activeKeep.session.no ? ` (Session #${activeKeep.session.no})` : ''}
+                              </span>
+                              <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                                {activeKeep.session.timeFormatted} · Room{' '}
+                                {activeKeep.session.room || 'TBD'}
+                              </span>
+                            </div>
+                            <ZoomButtons
+                              zoomLink={activeKeep.session.zoomLink}
+                              showZoomLinks={showZoomLinks}
+                            />
+                          </div>
+                        )}
+
+                        {/* Step 2+: Skip now & attend later in another section */}
+                        {skippedItems.map((sk, idx) => {
+                          const alt = sk.bestAlternate;
+                          return (
+                            <div
+                              key={`${sk.session.id}-step`}
+                              style={{
+                                padding: '12px 14px',
+                                borderRadius: 12,
+                                background: 'var(--bg-surface)',
+                                border: `1px solid ${
+                                  alt?.free ? 'var(--border-hairline)' : 'var(--amber-border)'
+                                }`,
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                flexWrap: 'wrap',
+                                gap: 10,
+                              }}
+                            >
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 3, flex: '1 1 260px' }}>
+                                <span
+                                  style={{
+                                    fontSize: 12,
+                                    fontWeight: 700,
+                                    color: alt?.free ? 'var(--accent)' : 'var(--amber-text)',
+                                  }}
+                                >
+                                  STEP {idx + 2} — SKIP NOW &amp; ATTEND LATER
                                 </span>
-                                {isRecommended && (
-                                  <span
-                                    className={`badge ${
-                                      rec?.hasClashFreeOption ? 'badge-active' : 'badge-clash'
-                                    }`}
-                                  >
-                                    {rec?.hasClashFreeOption ? 'Recommended' : 'Best Available'}
+                                {alt?.free ? (
+                                  <>
+                                    <span style={{ fontSize: 14.5, fontWeight: 600 }}>
+                                      Skip {sk.session.course} now → Attend with Section{' '}
+                                      {alt.sections.join(', ')}
+                                    </span>
+                                    <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                                      {alt.dow}, {alt.date} at {alt.timeFormatted} · Room{' '}
+                                      {alt.room || 'TBD'}
+                                    </span>
+                                  </>
+                                ) : alt ? (
+                                  <>
+                                    <span style={{ fontSize: 14.5, fontWeight: 600 }}>
+                                      No completely free slot for {sk.session.course}
+                                    </span>
+                                    <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                                      Closest option is Section {alt.sections.join(', ')} on{' '}
+                                      {alt.dow}, {alt.date} at {alt.timeFormatted} (clashes with{' '}
+                                      {alt.conflictsWith?.map((c) => c.course).join(', ') ||
+                                        'another class'}
+                                      ) · Room {alt.room || 'TBD'}
+                                    </span>
+                                  </>
+                                ) : (
+                                  <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>
+                                    No other section is offering {sk.session.course} right now.
                                   </span>
                                 )}
-                                {opt.session.category && (
-                                  <span className="badge badge-quiz">{opt.session.category}</span>
-                                )}
                               </div>
-                              <div className="session-meta" style={{ marginTop: 4 }}>
-                                <span>{opt.session.timeFormatted}</span>
-                                <span>Room: {opt.session.room || 'TBD'}</span>
-                                {opt.session.no ? <span>Session #{opt.session.no}</span> : null}
-                              </div>
+                              {alt && (
+                                <ZoomButtons
+                                  zoomLink={alt.zoomLink}
+                                  showZoomLinks={showZoomLinks}
+                                />
+                              )}
                             </div>
-                            <div onClick={(e) => e.stopPropagation()}>
-                              <ZoomButtons
-                                zoomLink={opt.session.zoomLink}
-                                showZoomLinks={showZoomLinks}
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
-                  {skippedItems.length > 0 && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
-                      <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                        Alternate Slots for Skipped Sessions
-                      </div>
+                  {/* Simple Option Switcher */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      Or choose a different plan:
+                    </div>
+                    <div className="filter-bar">
+                      {hasAllSwap && (
+                        <button
+                          type="button"
+                          className={`filter-chip ${usingAllSwap ? 'is-active' : ''}`}
+                          onClick={() =>
+                            setSelectedPlanByCluster((prev) => ({
+                              ...prev,
+                              [cluster.clusterIndex]: 'auto',
+                            }))
+                          }
+                        >
+                          Best: Attend both in other sections
+                        </button>
+                      )}
+                      {ranked.map((opt, idx) => {
+                        const isSelected = !usingAllSwap && opt.session.id === activeKeep?.session?.id;
+                        const isBest = !hasAllSwap && idx === 0;
+                        return (
+                          <button
+                            key={opt.session.id}
+                            type="button"
+                            className={`filter-chip ${isSelected ? 'is-active' : ''}`}
+                            onClick={() =>
+                              setSelectedPlanByCluster((prev) => ({
+                                ...prev,
+                                [cluster.clusterIndex]: opt.session.id,
+                              }))
+                            }
+                          >
+                            Option {idx + 1}
+                            {isBest ? ' (Best)' : ''}: Attend {opt.session.course} now
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Other times you can attend skipped courses */}
+                  {!usingAllSwap && skippedItems.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       {skippedItems.map((sk) => (
                         <div
                           key={sk.session.id}
                           style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
                         >
-                          <div style={{ fontSize: 13, fontWeight: 600 }}>
-                            {sk.session.course}
-                            {sk.session.no ? ` (Session #${sk.session.no})` : ''} —{' '}
-                            {sk.allAlternates.length} alternate{' '}
-                            {sk.allAlternates.length === 1 ? 'slot' : 'slots'}
+                          <div style={{ fontSize: 13.5, fontWeight: 600 }}>
+                            Other times you can attend {sk.session.course}
+                            {sk.session.no ? ` (Session #${sk.session.no})` : ''}
                           </div>
                           {sk.allAlternates.length === 0 ? (
                             <div className="clash-alt-row">
                               <span style={{ color: 'var(--text-secondary)', fontSize: 13 }}>
-                                No alternate slots available in other sections.
+                                No other section is offering this session right now.
                               </span>
                             </div>
                           ) : (
@@ -355,7 +465,14 @@ export default function ClashResolverModal({
                                 className="clash-alt-row"
                               >
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                  <div
+                                    style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: 8,
+                                      flexWrap: 'wrap',
+                                    }}
+                                  >
                                     <span style={{ fontWeight: 600, fontSize: 13 }}>
                                       {alt.dow}, {alt.date} · {alt.timeFormatted}
                                     </span>
@@ -364,16 +481,16 @@ export default function ClashResolverModal({
                                         alt.free ? 'badge-active' : 'badge-clash'
                                       }`}
                                     >
-                                      {alt.free ? 'Clash-Free' : 'Overlaps'}
+                                      {alt.free
+                                        ? 'Free — No Clash'
+                                        : `Clashes with ${
+                                            alt.conflictsWith?.map((c) => c.course).join(', ') ||
+                                            'another class'
+                                          }`}
                                     </span>
                                   </div>
                                   <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                                    Sec {alt.sections.join(', ')} · Room {alt.room || 'TBD'}
-                                    {!alt.free && alt.conflictsWith?.length
-                                      ? ` · Conflicts with ${alt.conflictsWith
-                                          .map((c) => c.course)
-                                          .join(', ')}`
-                                      : ''}
+                                    Section {alt.sections.join(', ')} · Room {alt.room || 'TBD'}
                                   </span>
                                 </div>
                                 <ZoomButtons

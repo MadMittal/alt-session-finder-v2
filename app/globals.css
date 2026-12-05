@@ -675,8 +675,8 @@ textarea {
 
 .modal-dialog {
   width: 100%;
-  max-width: 680px;
-  max-height: 88vh;
+  max-width: 720px;
+  max-height: 90vh;
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-xl);
@@ -693,6 +693,7 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .modal-title {
@@ -724,7 +725,10 @@ textarea {
 
 .modal-body {
   padding: 20px 24px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -738,6 +742,7 @@ textarea {
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .clash-cluster {
@@ -783,6 +788,150 @@ textarea {
   background: var(--bg-secondary);
   border-radius: var(--radius-sm);
   font-size: 13px;
+}
+
+/* Simple Plan Hero & Numbered Steps (Clash Resolver) */
+.simple-plan-hero {
+  background: var(--bg-canvas);
+  border: 1.5px solid rgba(0, 113, 227, 0.22);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.simple-plan-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.simple-plan-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.simple-plan-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.simple-step-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.simple-step-card.is-attend {
+  border-color: var(--green-border);
+  background: linear-gradient(180deg, rgba(52, 199, 89, 0.04) 0%, var(--bg-surface) 100%);
+}
+
+.simple-step-card.is-swap {
+  border-color: rgba(0, 113, 227, 0.24);
+  background: linear-gradient(180deg, rgba(0, 113, 227, 0.04) 0%, var(--bg-surface) 100%);
+}
+
+.simple-step-card.is-warn {
+  border-color: var(--amber-border);
+  background: linear-gradient(180deg, rgba(255, 149, 0, 0.05) 0%, var(--bg-surface) 100%);
+}
+
+.simple-step-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.simple-step-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--text-inverse);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.simple-step-card.is-attend .simple-step-num {
+  background: var(--green-text);
+}
+
+.simple-step-card.is-warn .simple-step-num {
+  background: var(--amber-text);
+}
+
+.simple-step-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.simple-step-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.simple-step-heading {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.simple-step-detail {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.plan-option-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.plan-option-pill {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.plan-option-pill:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.plan-option-pill.is-selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-inverse);
+  font-weight: 600;
 }
 
 /* ==========================================================================
@@ -1190,5 +1339,10 @@ textarea {
   .modal-dialog {
     max-height: 92vh;
     border-radius: var(--radius-lg);
+  }
+
+  .clash-alt-row {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }

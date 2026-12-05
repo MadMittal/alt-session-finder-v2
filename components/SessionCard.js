@@ -72,7 +72,7 @@ export default function SessionCard({
               className="btn btn-primary btn-sm"
               onClick={() => onResolveClash(session)}
             >
-              Resolve Clash
+              See What to Attend
             </button>
           )}
           {canFindAlternates && onFindAlternates && (
