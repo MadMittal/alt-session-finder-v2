@@ -98,6 +98,7 @@ export default async function AdminPage() {
   return (
     <AdminDashboard
       userEmail={user.email}
+      userRole={adminRow.role || 'admin'}
       initialSettings={initialSettings}
       initialTerms={initialTerms}
     />

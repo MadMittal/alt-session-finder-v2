@@ -19,6 +19,7 @@ const termsRoute = await import('../app/api/admin/terms/route.js');
 const verifyRoute = await import('../app/api/admin/sheets/verify/route.js');
 const csvRoute = await import('../app/api/admin/csv/import/route.js');
 const mappingsRoute = await import('../app/api/admin/mappings/route.js');
+const adminsRoute = await import('../app/api/admin/admins/route.js');
 const bootstrapRoute = await import('../app/api/bootstrap/route.js');
 
 function startMockSupabaseServer(state) {
@@ -166,6 +167,9 @@ test('All /api/admin/* handlers enforce requireAdmin (401/403 without valid admi
       { name: 'POST /api/admin/csv/import', fn: csvRoute.POST, method: 'POST', path: '/api/admin/csv/import', body: { type: 'courses', csvText: 'name\nA', dryRun: true } },
       { name: 'GET /api/admin/mappings', fn: mappingsRoute.GET, method: 'GET', path: '/api/admin/mappings' },
       { name: 'PUT /api/admin/mappings', fn: mappingsRoute.PUT, method: 'PUT', path: '/api/admin/mappings', body: { termId: 't1', mappings: [] } },
+      { name: 'GET /api/admin/admins', fn: adminsRoute.GET, method: 'GET', path: '/api/admin/admins' },
+      { name: 'POST /api/admin/admins', fn: adminsRoute.POST, method: 'POST', path: '/api/admin/admins', body: { email: 'new@example.com' } },
+      { name: 'DELETE /api/admin/admins', fn: adminsRoute.DELETE, method: 'DELETE', path: '/api/admin/admins?userId=u1' },
     ];
 
     for (const r of adminRoutes) {

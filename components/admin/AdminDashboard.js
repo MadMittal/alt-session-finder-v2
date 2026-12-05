@@ -8,16 +8,19 @@ import FeatureTogglesPanel from './FeatureTogglesPanel';
 import TermSheetsPanel from './TermSheetsPanel';
 import CsvImportPanel from './CsvImportPanel';
 import CourseMasterMappingPanel from './CourseMasterMappingPanel';
+import AdminUsersPanel from './AdminUsersPanel';
 
 const NAV_SECTIONS = [
   { key: 'toggles', label: 'Feature Controls' },
   { key: 'terms', label: 'Terms & Sheets' },
   { key: 'csv', label: 'CSV Import' },
   { key: 'mappings', label: 'Course–Master Map' },
+  { key: 'admins', label: 'Admins' },
 ];
 
 export default function AdminDashboard({
   userEmail,
+  userRole,
   initialSettings,
   initialTerms,
 }) {
@@ -111,6 +114,10 @@ export default function AdminDashboard({
                   term={selectedTerm}
                   refreshSignal={mappingRefreshSignal}
                 />
+              )}
+
+              {activeSection === 'admins' && (
+                <AdminUsersPanel userEmail={userEmail} userRole={userRole} />
               )}
             </div>
           </div>
