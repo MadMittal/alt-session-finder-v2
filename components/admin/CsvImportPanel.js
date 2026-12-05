@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { parseAndValidateCsv } from '../../lib/csv.js';
+import { getSampleCsv, parseAndValidateCsv } from '../../lib/csv.js';
 
 export default function CsvImportPanel({ term, onImportSuccess }) {
   const [importType, setImportType] = useState('courses');
@@ -66,38 +66,76 @@ export default function CsvImportPanel({ term, onImportSuccess }) {
     }
   }
 
+  function handleDownloadSample() {
+    const content = getSampleCsv(importType);
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download =
+      importType === 'courses'
+        ? 'sample_courses.csv'
+        : importType === 'masters'
+        ? 'sample_professors.csv'
+        : 'sample_professor_course_mapping.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className="admin-card">
       <div className="admin-card-header">
         <div>
           <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>CSV Import &amp; Preview</h2>
           <p className="page-subtitle">
-            Upload or drop Courses or Masters CSVs for{' '}
+            Upload Courses, Professors, or a Combined Professor–Course Mapping CSV (exported from Excel) for{' '}
             <strong>{term?.name || 'selected term'}</strong>.
           </p>
         </div>
 
-        <div className="segmented-control">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <button
             type="button"
-            className={`segmented-tab ${importType === 'courses' ? 'is-active' : ''}`}
-            onClick={() => {
-              setImportType('courses');
-              setResult(null);
-            }}
+            className="btn btn-secondary btn-sm"
+            onClick={handleDownloadSample}
           >
-            Courses CSV
+            Download Sample CSV
           </button>
-          <button
-            type="button"
-            className={`segmented-tab ${importType === 'masters' ? 'is-active' : ''}`}
-            onClick={() => {
-              setImportType('masters');
-              setResult(null);
-            }}
-          >
-            Masters CSV
-          </button>
+
+          <div className="segmented-control">
+            <button
+              type="button"
+              className={`segmented-tab ${importType === 'courses' ? 'is-active' : ''}`}
+              onClick={() => {
+                setImportType('courses');
+                setResult(null);
+              }}
+            >
+              Courses CSV
+            </button>
+            <button
+              type="button"
+              className={`segmented-tab ${importType === 'masters' ? 'is-active' : ''}`}
+              onClick={() => {
+                setImportType('masters');
+                setResult(null);
+              }}
+            >
+              Professors CSV
+            </button>
+            <button
+              type="button"
+              className={`segmented-tab ${importType === 'mappings' ? 'is-active' : ''}`}
+              onClick={() => {
+                setImportType('mappings');
+                setResult(null);
+              }}
+            >
+              Combined Mapping CSV
+            </button>
+          </div>
         </div>
       </div>
 
@@ -134,12 +172,20 @@ export default function CsvImportPanel({ term, onImportSuccess }) {
         <div className="csv-dropzone-title">
           {fileName
             ? `Selected: ${fileName}`
-            : `Drop ${importType === 'courses' ? 'Courses' : 'Masters'} CSV here, or click to browse`}
+            : `Drop ${
+                importType === 'courses'
+                  ? 'Courses'
+                  : importType === 'masters'
+                  ? 'Professors'
+                  : 'Combined Mapping'
+              } CSV here, or click to browse`}
         </div>
         <div className="csv-dropzone-hint">
           {importType === 'courses'
             ? 'Columns: name (required), code, credits, concentration, aliases'
-            : 'Columns: name (required), email, department'}
+            : importType === 'masters'
+            ? 'Columns: Professor Name / name (required), title (Prof. / Dr.), email, department'
+            : 'Columns: Professor Name (required), Courses (required), Title (Prof. / Dr.), Email, Department'}
         </div>
       </div>
 
@@ -151,11 +197,7 @@ export default function CsvImportPanel({ term, onImportSuccess }) {
           id="csv-paste"
           className="form-input"
           rows={4}
-          placeholder={
-            importType === 'courses'
-              ? 'name,code,credits,concentration,aliases\nDigital Marketing,MKT-301,2,Marketing,DM|aparna'
-              : 'name,email,department\nAparna,aparna@mastersunion.org,Marketing'
-          }
+          placeholder={getSampleCsv(importType)}
           value={csvText}
           onChange={(e) => {
             setCsvText(e.target.value);
@@ -175,7 +217,13 @@ export default function CsvImportPanel({ term, onImportSuccess }) {
         <div className="alert-banner is-success" style={{ marginTop: 14 }}>
           <span>
             Import complete: <strong>{result.inserted}</strong> inserted,{' '}
-            <strong>{result.updated}</strong> updated, <strong>{result.skipped}</strong> skipped.
+            <strong>{result.updated}</strong> updated, <strong>{result.skipped}</strong> skipped
+            {result.mappedCount ? (
+              <>
+                , <strong>{result.mappedCount}</strong> mappings saved
+              </>
+            ) : null}
+            .
           </span>
         </div>
       )}
@@ -207,7 +255,11 @@ export default function CsvImportPanel({ term, onImportSuccess }) {
               {importing
                 ? 'Importing…'
                 : `Import ${parsed.validRows.length} ${
-                    importType === 'courses' ? 'Courses' : 'Masters'
+                    importType === 'courses'
+                      ? 'Courses'
+                      : importType === 'masters'
+                      ? 'Professors'
+                      : 'Mappings'
                   }`}
             </button>
           </div>
@@ -258,9 +310,18 @@ export default function CsvImportPanel({ term, onImportSuccess }) {
                       <th>Concentration</th>
                       <th>Aliases</th>
                     </tr>
+                  ) : importType === 'masters' ? (
+                    <tr>
+                      <th>Title</th>
+                      <th>Professor Name</th>
+                      <th>Email</th>
+                      <th>Department</th>
+                    </tr>
                   ) : (
                     <tr>
-                      <th>Name</th>
+                      <th>Title</th>
+                      <th>Professor Name</th>
+                      <th>Course</th>
                       <th>Email</th>
                       <th>Department</th>
                     </tr>
@@ -276,9 +337,18 @@ export default function CsvImportPanel({ term, onImportSuccess }) {
                         <td>{row.concentration || '—'}</td>
                         <td>{row.aliases?.length ? row.aliases.join(', ') : '—'}</td>
                       </tr>
+                    ) : importType === 'masters' ? (
+                      <tr key={idx} className="table-row-new">
+                        <td>{row.title || '—'}</td>
+                        <td style={{ fontWeight: 600 }}>{row.name}</td>
+                        <td>{row.email || '—'}</td>
+                        <td>{row.department || '—'}</td>
+                      </tr>
                     ) : (
                       <tr key={idx} className="table-row-new">
-                        <td style={{ fontWeight: 600 }}>{row.name}</td>
+                        <td>{row.title || '—'}</td>
+                        <td style={{ fontWeight: 600 }}>{row.professorName}</td>
+                        <td>{row.courseName}</td>
                         <td>{row.email || '—'}</td>
                         <td>{row.department || '—'}</td>
                       </tr>

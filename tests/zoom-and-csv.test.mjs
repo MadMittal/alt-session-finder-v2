@@ -10,7 +10,7 @@ import {
 } from '../lib/zoom-sheets.js';
 import { getLiveDataset, invalidateDatasetCache } from '../lib/sheets.js';
 import { querySubjectSessions } from '../lib/query.js';
-import { parseAndValidateCsv } from '../lib/csv.js';
+import { parseAndValidateCsv, getSampleCsv } from '../lib/csv.js';
 
 test('isValidZoomUrl validates https URLs strictly', () => {
   assert.equal(isValidZoomUrl('https://zoom.us/j/9876543210'), true);
@@ -242,17 +242,19 @@ test('CSV parser: valid Courses/Masters, missing header, empty name, duplicates,
   assert.deepEqual(coursesRes.validRows[0].aliases, ['Praxel', 'AI3']);
   assert.equal(coursesRes.validRows[1].credits, 1.5);
 
-  // Valid Masters CSV
+  // Valid Masters CSV (extracts Dr. prefix into title)
   const mastersCsv = 'name,email,department\nDr. Bhupesh,bhupesh@example.com,Marketing\n';
   const mastersRes = parseAndValidateCsv(mastersCsv, 'masters');
   assert.equal(mastersRes.ok, true);
   assert.equal(mastersRes.validRows.length, 1);
+  assert.equal(mastersRes.validRows[0].title, 'Dr.');
+  assert.equal(mastersRes.validRows[0].name, 'Bhupesh');
   assert.equal(mastersRes.validRows[0].email, 'bhupesh@example.com');
 
   // Missing required header
   const missingHeader = parseAndValidateCsv('code,credits\nMKT101,2', 'courses');
   assert.equal(missingHeader.ok, false);
-  assert.match(missingHeader.errors[0].message, /Missing required "name" header/);
+  assert.match(missingHeader.errors[0].message, /Missing required "name".*header/);
 
   // Empty name row
   const emptyName = parseAndValidateCsv('name,code\n,MKT101\nHRM,HRM101', 'courses');
@@ -268,4 +270,32 @@ test('CSV parser: valid Courses/Masters, missing header, empty name, duplicates,
   assert.equal(dupRes.validRows.length, 1);
   assert.equal(dupRes.duplicates.length, 1);
   assert.equal(dupRes.duplicates[0].row, 3);
+
+  // Combined side-by-side mapping CSV ("Professor Name", "Courses")
+  const combinedCsv = [
+    'Professor Name,Courses',
+    'Prof. Ashish,B2B Marketing',
+    'Harsh,B2B Marketing',
+    'Dr. Garima,Macro Economics',
+  ].join('\n');
+  const combinedRes = parseAndValidateCsv(combinedCsv, 'mappings');
+  assert.equal(combinedRes.ok, true);
+  assert.equal(combinedRes.validRows.length, 3);
+  assert.deepEqual(combinedRes.validRows[0], {
+    title: 'Prof.',
+    professorName: 'Ashish',
+    courseName: 'B2B Marketing',
+    code: null,
+    email: null,
+    department: null,
+  });
+  assert.equal(combinedRes.validRows[2].title, 'Dr.');
+  assert.equal(combinedRes.validRows[2].professorName, 'Garima');
+
+  // Sample CSVs validate cleanly for all 3 types
+  for (const t of ['courses', 'masters', 'mappings']) {
+    const sample = parseAndValidateCsv(getSampleCsv(t), t);
+    assert.equal(sample.ok, true, `Sample CSV for ${t} should be valid`);
+    assert.ok(sample.validRows.length >= 3);
+  }
 });
