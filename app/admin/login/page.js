@@ -51,7 +51,7 @@ export default function AdminLoginPage() {
         <div className="top-nav-inner">
           <div className="top-nav-brand">
             <img
-              src="/masters-union-logo.png"
+              src="/masters-union-logo.gif"
               alt="Masters' Union University"
               className="brand-logo-img"
             />
@@ -71,7 +71,7 @@ export default function AdminLoginPage() {
         <div className="container" style={{ maxWidth: 460 }}>
           <div className="admin-card" style={{ marginTop: 24 }}>
             <img
-              src="/masters-union-logo.png"
+              src="/masters-union-logo.gif"
               alt="Masters' Union University"
               className="brand-logo-login"
             />

@@ -217,7 +217,7 @@ export default function StudentApp({ initialData, initialError = null }) {
         <div className="top-nav-inner">
           <div className="top-nav-brand">
             <img
-              src="/masters-union-logo.png"
+              src="/masters-union-logo.gif"
               alt="Masters' Union University"
               className="brand-logo-img"
             />

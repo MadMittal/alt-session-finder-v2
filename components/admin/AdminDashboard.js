@@ -50,7 +50,7 @@ export default function AdminDashboard({
         <div className="top-nav-inner">
           <div className="top-nav-brand">
             <img
-              src="/masters-union-logo.png"
+              src="/masters-union-logo.gif"
               alt="Masters' Union University"
               className="brand-logo-img"
             />

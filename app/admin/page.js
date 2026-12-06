@@ -18,7 +18,7 @@ export default async function AdminPage() {
           <div className="container" style={{ maxWidth: 560 }}>
             <div className="admin-card" style={{ marginTop: 32 }}>
               <img
-                src="/masters-union-logo.png"
+                src="/masters-union-logo.gif"
                 alt="Masters' Union University"
                 className="brand-logo-login"
               />
@@ -71,7 +71,7 @@ export default async function AdminPage() {
           <div className="container" style={{ maxWidth: 540 }}>
             <div className="admin-card" style={{ marginTop: 32 }}>
               <img
-                src="/masters-union-logo.png"
+                src="/masters-union-logo.gif"
                 alt="Masters' Union University"
                 className="brand-logo-login"
               />
