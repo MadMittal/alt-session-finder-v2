@@ -203,22 +203,24 @@ textarea {
 }
 
 .brand-logo-img {
-  height: 24px;
-  width: auto;
-  display: block;
-  object-fit: contain;
-  filter: brightness(0);
-  opacity: 0.9;
-  flex-shrink: 0;
-}
-
-.brand-logo-login {
   height: 30px;
   width: auto;
   display: block;
   object-fit: contain;
-  filter: brightness(0);
-  opacity: 0.92;
+  background: #1D1D1F;
+  padding: 6px 11px;
+  border-radius: 9px;
+  flex-shrink: 0;
+}
+
+.brand-logo-login {
+  height: 38px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+  background: #1D1D1F;
+  padding: 8px 14px;
+  border-radius: 11px;
   margin-bottom: 12px;
 }
 
