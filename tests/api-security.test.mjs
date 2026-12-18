@@ -209,6 +209,34 @@ test('All /api/admin/* handlers enforce requireAdmin (401/403 without valid admi
       true,
       'Every session zoomLink must be null when show_zoom_links is false'
     );
+
+    // 5. Supabase client uses cache: 'no-store' and reflects show_zoom_links=true immediately
+    const { createServiceRoleClient } = await import('../lib/supabase/server.js');
+    const seenCaches = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (url, init = {}) => {
+      if (String(url).startsWith(baseUrl)) seenCaches.push(init.cache);
+      return origFetch(url, init);
+    };
+    try {
+      state.appSettings.show_zoom_links = true;
+      const { client } = createServiceRoleClient();
+      const { data: freshSettings } = await client.from('app_settings').select('*').eq('id', 1).maybeSingle();
+      assert.equal(freshSettings.show_zoom_links, true);
+      assert.ok(seenCaches.length > 0 && seenCaches.every(c => c === 'no-store'));
+
+      const bootOnRes = await bootstrapRoute.GET(new Request('http://localhost/api/bootstrap?refresh=1'));
+      assert.equal(bootOnRes.status, 200);
+      const bootOnJson = await bootOnRes.json();
+      assert.equal(bootOnJson.settings.show_zoom_links, true);
+      assert.equal(bootOnJson.zoomStatus.enabled, true);
+      assert.ok(
+        bootOnJson.dataset.sessions.some(s => Boolean(s.zoomLink)),
+        'At least one session should have a zoomLink once show_zoom_links is turned back on'
+      );
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   } finally {
     server.close();
     if (prevEnv.url === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
