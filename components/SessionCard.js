@@ -55,6 +55,9 @@ export default function SessionCard({
       <div className="session-meta">
         <span className="session-meta-item">Room: {session.room || 'TBD'}</span>
         <span className="session-meta-item">Sec {session.section}</span>
+        {session.master && (
+          <span className="session-meta-item">{session.master}</span>
+        )}
       </div>
 
       {session.isClashing && session.clashesWithCourses?.length > 0 && (
