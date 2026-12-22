@@ -75,7 +75,7 @@ export default function SessionCard({
               See What to Attend
             </button>
           )}
-          {canFindAlternates && onFindAlternates && (
+          {!session.isClashing && canFindAlternates && onFindAlternates && (
             <button
               type="button"
               className="btn btn-secondary btn-sm"

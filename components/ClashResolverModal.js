@@ -45,7 +45,7 @@ function getOptionSteps(rec, cluster, section) {
       .map((ev) => ({
         date: ev.session.date || '',
         startMin: ev.session.startMin ?? 0,
-        whenLabel: `No other section available — ${rec.reason || 'Contact Academic Operations'}`,
+        whenLabel: 'No alternate available — You can submit the session summary after writing a mail to Acad Ops.',
         course: ev.session.course,
         no: ev.session.no || null,
         room: ev.session.room || 'TBD',
@@ -163,7 +163,7 @@ function getOptionSteps(rec, cluster, section) {
       steps.push({
         date: sk.session.date || '',
         startMin: sk.session.startMin ?? 0,
-        whenLabel: 'No other section is offering this session right now',
+        whenLabel: 'No alternate available — You can submit the session summary after writing a mail to Acad Ops.',
         course: sk.session.course,
         no: sk.session.no || null,
         room: sk.session.room || 'TBD',
@@ -501,11 +501,11 @@ export default function ClashResolverModal({
                             {sk.allAlternates.length === 0 ? (
                               <div className="clash-alt-row">
                                 <span style={{ color: 'var(--text-secondary)', fontSize: 13 }}>
-                                  No other section is offering this session right now.
+                                  No alternate available. You can submit the session summary after writing a mail to Acad Ops.
                                 </span>
                               </div>
                             ) : (
-                              sk.allAlternates.slice(0, 6).map((alt, idx) => (
+                              sk.allAlternates.map((alt, idx) => (
                                 <div
                                   key={`${alt.groupId || alt.date}-${idx}`}
                                   className="clash-alt-row"
