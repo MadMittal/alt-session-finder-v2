@@ -10,6 +10,7 @@ import AlternatesView from './AlternatesView';
 import SubjectBrowser from './SubjectBrowser';
 
 const RANGE_OPTIONS = [
+  { key: 'past', label: 'Past Dates', days: 'past' },
   { key: '2d', label: 'Today & Tomorrow', days: 1 },
   { key: '7d', label: 'Next 7 Days', days: 6 },
   { key: '15d', label: 'Next 15 Days', days: 14 },
@@ -67,6 +68,7 @@ export default function StudentApp({ initialData, initialError = null }) {
   const [section, setSection] = useState('A');
   const [activeTab, setActiveTab] = useState('schedule');
   const [rangeKey, setRangeKey] = useState('7d');
+  const [selectedDate, setSelectedDate] = useState('');
   const [onlyClashes, setOnlyClashes] = useState(false);
 
   const [altSessionId, setAltSessionId] = useState('');
@@ -166,17 +168,24 @@ export default function StudentApp({ initialData, initialError = null }) {
   const todayISO = useMemo(() => getTodayIST(), []);
 
   const { fromISO, toISO } = useMemo(() => {
-    const opt = RANGE_OPTIONS.find((r) => r.key === rangeKey) || RANGE_OPTIONS[1];
+    if (rangeKey === 'custom' && selectedDate) {
+      return { fromISO: selectedDate, toISO: selectedDate };
+    }
+    const opt = RANGE_OPTIONS.find((r) => r.key === rangeKey) || RANGE_OPTIONS[2];
+    if (opt.days === 'past') {
+      return { fromISO: '2000-01-01', toISO: addDaysISO(todayISO, -1) };
+    }
     if (opt.days === null) {
       return { fromISO: todayISO, toISO: '2099-12-31' };
     }
     return { fromISO: todayISO, toISO: addDaysISO(todayISO, opt.days) };
-  }, [rangeKey, todayISO]);
+  }, [rangeKey, selectedDate, todayISO]);
 
   const scheduleDays = useMemo(() => {
     if (!dataset?.sessions) return [];
     try {
-      const days = queryTimetable(dataset, section, fromISO, toISO);
+      const rawDays = queryTimetable(dataset, section, fromISO, toISO);
+      const days = rangeKey === 'past' ? [...rawDays].reverse() : rawDays;
       if (!onlyClashes) return days;
       return days
         .map((d) => ({
@@ -187,7 +196,7 @@ export default function StudentApp({ initialData, initialError = null }) {
     } catch {
       return [];
     }
-  }, [dataset, section, fromISO, toISO, onlyClashes]);
+  }, [dataset, section, fromISO, toISO, onlyClashes, rangeKey]);
 
   const upcomingClashDays = useMemo(() => {
     if (!dataset?.sessions) return [];
@@ -335,6 +344,38 @@ export default function StudentApp({ initialData, initialError = null }) {
                 >
                   Only Clashes
                 </button>
+                <label
+                  className={`filter-chip ${rangeKey === 'custom' ? 'is-active' : ''}`}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
+                  title="Jump to any past or future date"
+                >
+                  <input
+                    type="date"
+                    aria-label="Pick a specific date"
+                    value={rangeKey === 'custom' ? selectedDate : ''}
+                    min={dataset?.meta?.minDate || undefined}
+                    max={dataset?.meta?.maxDate || undefined}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val) {
+                        setSelectedDate(val);
+                        setRangeKey('custom');
+                      } else {
+                        setSelectedDate('');
+                        setRangeKey('7d');
+                      }
+                    }}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'inherit',
+                      font: 'inherit',
+                      padding: 0,
+                      outline: 'none',
+                      cursor: 'pointer',
+                    }}
+                  />
+                </label>
               </div>
             )}
           </div>
@@ -407,6 +448,7 @@ export default function StudentApp({ initialData, initialError = null }) {
                           {day.dow}, {day.date}
                         </h2>
                         {day.week && <span className="badge badge-neutral">Week {day.week}</span>}
+                        {day.date < todayISO && <span className="badge badge-neutral">Past</span>}
                         {day.hasClash && (
                           <span className="badge badge-clash">
                             {day.clashClustersCount}{' '}

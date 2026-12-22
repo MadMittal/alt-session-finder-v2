@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { queryAlternates } from '../lib/query.js';
 import ZoomButtons from './ZoomButtons';
 
@@ -13,6 +13,15 @@ export default function AlternatesView({
   todayISO,
 }) {
   const [showPast, setShowPast] = useState(false);
+
+  // Auto-include past dates when jumped to a past session
+  useEffect(() => {
+    if (!selectedSessionId || !dataset?.sessions) return;
+    const s = dataset.sessions.find((x) => x.id === selectedSessionId);
+    if (s && todayISO && s.date < todayISO) {
+      setShowPast(true);
+    }
+  }, [selectedSessionId, dataset, todayISO]);
 
   const selectableSessions = useMemo(() => {
     if (!dataset?.sessions) return [];
